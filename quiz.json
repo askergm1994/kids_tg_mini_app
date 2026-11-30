@@ -6,9 +6,8 @@
       "name": "След Сквознячка",
       "steps": [
         {
-          "type": "sticker",
-          "img": "media/common/snowman.webp",
-          "audio": "media/q1/intro.mp3"
+          "type": "video",
+          "video": "media/q1/intro-talk.mp4"
         },
         {
           "type": "choice",
@@ -53,8 +52,11 @@
             }
           ],
           "found": "media/q2/giggle.mp3",
-          "done": "media/q2/done.mp3",
           "hero": "media/common/snowman.webp"
+        },
+        {
+          "type": "video",
+          "video": "media/q2/done-talk.mp4"
         }
       ]
     },
@@ -63,9 +65,8 @@
       "name": "Загадка про ёлочку",
       "steps": [
         {
-          "type": "sticker",
-          "img": "media/common/ghost.webp",
-          "audio": "media/q3/ghost-intro.mp3"
+          "type": "video",
+          "video": "media/q3/ghost-intro-talk.mp4"
         },
         {
           "type": "choice",
@@ -77,9 +78,200 @@
             "media/q3/tree.png"
           ],
           "correct": 2,
+          "wrong": "media/q3/wrong-ghost.mp3",
+          "right": "media/q3/right.mp3"
+        }
+      ]
+    },
+    {
+      "id": "q4",
+      "name": "Загадка про снеговика",
+      "steps": [
+        {
+          "type": "choice",
+          "style": "icons",
+          "video": "media/q4/riddle.mp4",
+          "options": [
+            "media/q4/gloves.png",
+            "media/q4/snowman.png",
+            "media/q4/sled.png"
+          ],
+          "correct": 1,
+          "right": "media/q4/right.mp3",
           "wrong": "media/q3/wrong-ghost.mp3"
         }
       ]
+    },
+    {
+      "id": "q5",
+      "name": "Загадка про снежинку",
+      "steps": [
+        {
+          "type": "choice",
+          "style": "icons",
+          "video": "media/q5/riddle.mp4",
+          "options": [
+            "media/q5/star.png",
+            "media/q5/droplet.png",
+            "media/q5/snowflake.png"
+          ],
+          "correct": 2,
+          "wrong": "media/q3/wrong-ghost.mp3"
+        }
+      ]
+    },
+    {
+      "id": "q6",
+      "name": "Найди предметы дома",
+      "steps": [
+        {
+          "type": "video",
+          "video": "media/q6/ghost-smart.mp4"
+        },
+        {
+          "type": "task",
+          "video": "media/q6/find-items.mp4",
+          "note": "Ребёнок ищет дома 3 белых, 2 синих и 1 зелёный предмет. Нажмите, когда все шесть будут найдены.",
+          "right": "media/q6/right.mp3"
+        }
+      ]
+    },
+    {
+      "id": "q7",
+      "name": "Метель и танец",
+      "steps": [
+        {
+          "type": "video",
+          "video": "media/q7/blizzard.mp4"
+        },
+        {
+          "type": "video",
+          "wide": true,
+          "video": "media/q7/dance.mp4"
+        },
+        {
+          "type": "video",
+          "video": "media/q7/after-dance.mp4"
+        }
+      ]
+    },
+    {
+      "id": "q8",
+      "name": "Ледяной пол",
+      "steps": [
+        {
+          "type": "task",
+          "video": "media/q8/ice.mp4",
+          "note": "Ребёнок выкладывает дорожку из подушек и игрушек до соседней комнаты и проходит по ней. Нажмите, когда дойдёт.",
+          "right": "media/q8/right.mp3"
+        }
+      ]
+    },
+    {
+      "id": "q9",
+      "name": "Сквознячок извиняется",
+      "steps": [
+        {
+          "type": "video",
+          "wide": true,
+          "video": "media/q9/sorry.mp4"
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "name": "Открытка для Сквознячка",
+      "steps": [
+        {
+          "type": "video",
+          "video": "media/q10/keys.mp4"
+        },
+        {
+          "type": "video",
+          "video": "media/q10/card.mp4"
+        },
+        {
+          "type": "task",
+          "video": "media/q10/drawing-talk.mp4",
+          "img": "media/q10/drawing.jpg",
+          "note": "Ребёнок рисует открытку для Сквознячка, её кладут на окошко. Нажмите, когда открытка готова."
+        }
+      ]
+    },
+    {
+      "id": "q11",
+      "name": "Кому подарок?",
+      "steps": [
+        {
+          "type": "sticker",
+          "img": "media/common/santa.webp",
+          "audio": "media/q11/intro.mp3"
+        },
+        {
+          "type": "choice",
+          "style": "icons",
+          "prompt": "media/q11/gift-truck.jpg",
+          "options": [
+            "media/q11/oldwoman.png",
+            "media/q11/unicorn.png",
+            "media/q11/boy.png"
+          ],
+          "correct": 2,
+          "right": "media/q11/right-truck.mp3",
+          "wrong": "media/q11/wrong.mp3"
+        },
+        {
+          "type": "choice",
+          "style": "icons",
+          "prompt": "media/q11/gift-honey.jpg",
+          "options": [
+            "media/q11/bear.png",
+            "media/q11/pig.png",
+            "media/q11/butterfly.png"
+          ],
+          "correct": 0,
+          "right": "media/q11/right-honey.mp3",
+          "wrong": "media/q11/wrong.mp3"
+        },
+        {
+          "type": "choice",
+          "style": "icons",
+          "prompt": "media/q11/gift-doll.jpg",
+          "options": [
+            "media/q11/oldman.png",
+            "media/q11/cow.png",
+            "media/q11/girl.png"
+          ],
+          "correct": 2,
+          "right": "media/q11/right-doll.mp3",
+          "wrong": "media/q11/wrong.mp3"
+        },
+        {
+          "type": "choice",
+          "style": "icons",
+          "prompt": "media/q11/gift-carrot.jpg",
+          "options": [
+            "media/q11/fox.png",
+            "media/q11/rabbit.png",
+            "media/q11/cat.png"
+          ],
+          "correct": 1,
+          "right": "media/q11/right-carrot.mp3",
+          "wrong": "media/q11/wrong.mp3"
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "name": "Финал",
+      "steps": [
+        {
+          "type": "video",
+          "wide": true,
+          "video": "media/q12/final.mp4"
+        }
+      ]
     }
-  ]
+  ],
+  "endNote": "Дед Мороз обещал подарок под ёлочкой. Самое время его туда положить 🎁"
 }

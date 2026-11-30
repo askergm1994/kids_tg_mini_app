@@ -93,6 +93,24 @@ body {
 .dots span { opacity: .3; filter: grayscale(1); transition: opacity .3s, filter .3s, transform .3s; }
 .dots span.on { opacity: 1; filter: none; transform: scale(1.2); }
 
+/* solo video: big round кружок or a wide/vertical film */
+#s-video .round { width: min(84vw, 360px, 58vh); }
+#s-video .round.wide { border-radius: 20px; aspect-ratio: auto; background: #000; width: 100%; max-height: 100%; }
+#s-video .round.wide video { object-fit: contain; }
+
+/* choice with a picture prompt on top (gift in a box) */
+.prompt { flex: 1 1 0; min-height: 0; max-width: 100%; display: flex; justify-content: center; }
+.prompt img { height: 100%; max-width: 100%; object-fit: contain; border: 5px solid var(--snow); border-radius: 20px; box-shadow: 0 6px 0 rgba(0,0,0,.25); background: var(--snow); animation: pop .5s cubic-bezier(.3,1.5,.5,1); }
+.choice.has-prompt .cards.icons { margin: 0; }
+
+/* real-world task: parent presses «Готово» */
+.task { justify-content: center; }
+.task .art { flex: 1 1 0; min-height: 0; width: 100%; display: flex; justify-content: center; align-items: center; }
+.task .art img { max-height: 100%; max-width: 100%; height: auto; width: auto; object-fit: contain; border: 5px solid var(--snow); border-radius: 20px; background: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.25); animation: pop .5s cubic-bezier(.3,1.5,.5,1); }
+.task .panel { padding: 16px 18px; gap: 10px; }
+.task .btn.done { font-size: 1.5rem; padding: 18px 44px; background: #7be38a; box-shadow: 0 6px 0 #3e9e4d; }
+.task .btn.done:active { box-shadow: 0 2px 0 #3e9e4d; }
+
 .star { font-size: 3rem; line-height: 1; animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
 @keyframes pop { from { transform: scale(0) } to { transform: scale(1) } }
 @media (prefers-reduced-motion: reduce) { .talking, .jump, .card.wrong, .star { animation: none; } }
@@ -124,11 +142,25 @@ body {
   </section>
 
   <section class="screen choice" id="s-choice" hidden>
+    <div class="prompt" id="c-prompt" hidden><img id="c-prompt-img" alt="Подарок"></div>
     <button class="round" id="c-round" aria-label="Послушать вопрос ещё раз">
       <video id="c-video" playsinline preload="auto"></video>
       <span class="replay" aria-hidden="true">🔊</span>
     </button>
     <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="screen task" id="s-task" hidden>
+    <button class="round" id="t-round" aria-label="Послушать задание ещё раз">
+      <video id="t-video" playsinline preload="auto"></video>
+      <span class="replay" aria-hidden="true">🔊</span>
+    </button>
+    <div class="art" id="t-art" hidden><img id="t-img" alt=""></div>
+    <div class="panel" id="t-panel" hidden>
+      <span class="eyebrow">Для родителя</span>
+      <p id="t-note">Нажмите, когда ребёнок выполнит задание.</p>
+      <button class="btn done" id="t-done">✓ Готово</button>
+    </div>
   </section>
 
   <section class="screen find" id="s-find" hidden>
@@ -149,6 +181,7 @@ body {
       <span class="eyebrow">Для родителя</span>
       <h1 id="end-title">Готово!</h1>
       <p id="end-note"></p>
+      <p id="end-extra" hidden></p>
       <div class="btns">
         <button class="btn" id="again">↻ Сыграть ещё раз</button>
       </div>
@@ -164,10 +197,10 @@ body {
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 const $ = id => document.getElementById(id);
-const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-find", "s-end"];
+const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-find", "s-end"];
 const show = id => SCREENS.forEach(s => $(s).hidden = s !== id);
-const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video");
-const ALL = [aMain, aFx, vSolo, vChoice, vFind];
+const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video"), vTask = $("t-video");
+const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask];
 const haptic = (kind) => { try { tg && tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -250,7 +283,7 @@ function run() {
   // save at the start of each question so "Продолжить" resumes there
   const step = flat[pos];
   if (step.si === 0) store.set("progress", pos);
-  ({ sticker: runSticker, video: runVideo, choice: runChoice, find: runFind })[step.type](step);
+  ({ sticker: runSticker, video: runVideo, choice: runChoice, task: runTask, find: runFind })[step.type](step);
 }
 
 async function runSticker(s) {
@@ -264,14 +297,60 @@ async function runSticker(s) {
 
 async function runVideo(s) {
   show("s-video"); $("skip").hidden = false;
-  const mine = await playUntilEnd(vSolo, s.video);
+  const box = $("v-round");
+  box.classList.toggle("wide", !!s.wide);
+  box.style.width = box.style.aspectRatio = "";
+  if (s.wide) {
+    vSolo.onloadedmetadata = () => {
+      const ar = vSolo.videoWidth / vSolo.videoHeight || 16 / 9;
+      box.style.aspectRatio = ar;
+      box.style.width = `min(100%, calc((100dvh - 110px) * ${ar}))`;
+    };
+  }
+  const mine = await playUntilEnd(vSolo, s.video, s.wide ? 6000 : 4000);
   if (mine) next();
 }
+
+// ---------- real-world task: instruction, then the parent presses «Готово» ----------
+async function runTask(s) {
+  show("s-task");
+  const round = $("t-round"), art = $("t-art"), panel = $("t-panel");
+  art.hidden = true; panel.hidden = true;
+  $("t-note").textContent = s.note || "Нажмите, когда ребёнок выполнит задание.";
+  if (s.video) {
+    round.hidden = false; round.classList.remove("small");
+    await playUntilEnd(vTask, s.video, 2500);
+    if (flat[pos] !== s) return;
+    round.classList.add("small");
+  } else round.hidden = true;
+  if (s.img) { $("t-img").src = s.img; art.hidden = false; }
+  panel.hidden = false;
+}
+$("t-round").onclick = () => {
+  if (!$("t-round").classList.contains("small")) return;
+  stopAll(); play(vTask);
+};
+$("t-done").onclick = async () => {
+  const s = flat[pos];
+  if (!s || s.type !== "task") return;
+  stopAll(); haptic("success"); burst();
+  if (s.right) {
+    show("s-sticker");
+    const img = $("sticker-img"); img.src = s.hero || "media/common/snowman.webp"; img.classList.add("talking");
+    const mine = await playUntilEnd(aMain, s.right);
+    img.classList.remove("talking");
+    if (!mine) return;
+  }
+  next();
+};
 
 let solved = false;
 async function runChoice(s) {
   show("s-choice"); solved = false;
-  const cards = $("cards"), round = $("c-round");
+  const cards = $("cards"), round = $("c-round"), prompt = $("c-prompt");
+  $("s-choice").classList.toggle("has-prompt", !!s.prompt);
+  prompt.hidden = !s.prompt;
+  if (s.prompt) $("c-prompt-img").src = s.prompt;
   cards.className = "cards" + (s.style === "icons" ? " icons" : ""); cards.innerHTML = "";
   s.options.forEach((src, i) => {
     const b = document.createElement("button");
@@ -409,6 +488,7 @@ function finishQuiz() {
   show("s-end"); store.set("progress", 0); haptic("success"); burst();
   $("end-title").textContent = QUIZ.questions.length === 1 ? "Вопрос пройден!" : "Все вопросы пройдены!";
   $("end-note").textContent = mistakes === 0 ? "Без единой ошибки. Настоящий сыщик!" : `Ошибок до верных ответов: ${mistakes}.`;
+  $("end-extra").hidden = !QUIZ.endNote; $("end-extra").textContent = QUIZ.endNote || "";
   mistakes = 0;
 }
 
