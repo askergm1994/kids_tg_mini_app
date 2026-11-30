@@ -1,0 +1,21 @@
+{
+  "title": "Новогоднее расследование",
+  "questions": [
+    {
+      "id": "q1",
+      "name": "След Сквознячка",
+      "steps": [
+        { "type": "sticker", "img": "media/common/snowman.webp", "audio": "media/q1/intro.mp3" },
+        {
+          "type": "choice",
+          "video": "media/q1/ask.mp4",
+          "options": ["media/q1/paws.jpg", "media/q1/flakes.jpg", "media/q1/boots.jpg"],
+          "correct": 1,
+          "right": "media/q1/right.mp3",
+          "wrong": "media/common/wrong.mp3",
+          "hero": "media/common/snowman.webp"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Новогоднее расследование</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
+<style>
+:root {
+  --night: #0f2a4f; --night-2: #1d4c86; --snow: #f3f8ff; --ice: #9fd0ff;
+  --gold: #ffd25e; --berry: #e2513f; --ink: #0b1d36;
+  --font: "Nunito", "Trebuchet MS", system-ui, sans-serif;
+  --top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px) + var(--tg-safe-area-inset-top, 0px));
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--night); color: var(--snow); font-family: var(--font);
+  overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.stage {
+  position: fixed; inset: 0;
+  padding: calc(var(--top) + 12px) max(14px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+  background: radial-gradient(120% 60% at 50% 115%, #dfeeff 0 28%, transparent 29%), linear-gradient(180deg, var(--night) 0%, var(--night-2) 70%, #6fa3d6 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+#snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.screen { position: relative; z-index: 1; width: 100%; max-width: 560px; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+
+.panel { background: rgba(8,24,48,.72); border: 1px solid rgba(159,208,255,.35); border-radius: 22px; padding: 22px 20px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.panel h1 { margin: 0; font-size: 1.6rem; font-weight: 900; line-height: 1.15; text-wrap: balance; }
+.panel p { margin: 0; font-size: 1rem; line-height: 1.45; color: #d4e6ff; max-width: 34ch; }
+.eyebrow { font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ice); font-weight: 800; }
+.btns { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.btn { font: 900 1.25rem var(--font); color: var(--ink); background: var(--gold); border: 0; border-radius: 999px; padding: 16px 34px; cursor: pointer; box-shadow: 0 6px 0 #c99a22; }
+.btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #c99a22; }
+.btn.ghost { background: transparent; color: var(--ice); box-shadow: none; font-size: 1rem; padding: 8px 16px; }
+.skip { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 3; background: rgba(255,255,255,.15); color: var(--snow); border: 0; border-radius: 999px; width: 44px; height: 44px; font-size: 1.2rem; }
+
+.hero { width: min(62vw, 260px); max-height: 45vh; object-fit: contain; filter: drop-shadow(0 10px 18px rgba(0,0,0,.35)); transform-origin: 50% 100%; }
+.talking { animation: talk .42s ease-in-out infinite alternate; }
+@keyframes talk { from { transform: rotate(-3deg); } to { transform: rotate(3deg) scale(1.03,.97) translateY(-6px); } }
+.jump { animation: jump .6s cubic-bezier(.3,1.6,.5,1) 3; }
+@keyframes jump { 0%,100% { transform: translateY(0) } 40% { transform: translateY(-34px) rotate(-4deg) } }
+
+.round { position: relative; flex: none; width: min(62vw, 260px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 5px solid var(--snow); box-shadow: 0 10px 30px rgba(0,0,0,.4); padding: 0; background: #cfe3f7; transition: width .5s ease; }
+.round video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.round.small { width: min(28vw, 116px); }
+.round .replay { position: absolute; right: 4px; bottom: 4px; width: 32px; height: 32px; border-radius: 50%; background: var(--gold); color: var(--ink); display: grid; place-items: center; font-size: 1rem; opacity: 0; transition: opacity .3s; }
+.round.small .replay { opacity: 1; }
+
+.choice { justify-content: flex-start; }
+.cards { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.cards[hidden] { display: none; }
+.card { flex: 1; min-height: 0; position: relative; padding: 0; border: 5px solid var(--snow); border-radius: 20px; overflow: hidden; background: var(--snow); box-shadow: 0 6px 0 rgba(0,0,0,.25);
+  transform: translateY(30px) scale(.9); opacity: 0; transition: transform .45s cubic-bezier(.3,1.5,.5,1), opacity .35s, border-color .2s, filter .3s; }
+.cards.in .card { transform: none; opacity: 1; }
+.cards.in .card:nth-child(2) { transition-delay: .12s; }
+.cards.in .card:nth-child(3) { transition-delay: .24s; }
+.cards.in .card:nth-child(4) { transition-delay: .36s; }
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.card.wrong { animation: shake .5s; border-color: var(--berry); }
+@keyframes shake { 0%,100% { translate: 0 } 20% { translate: -10px } 40% { translate: 10px } 60% { translate: -7px } 80% { translate: 7px } }
+.card.right { border-color: var(--gold); box-shadow: 0 0 0 6px rgba(255,210,94,.5), 0 0 40px 10px rgba(255,210,94,.6); transform: scale(1.04) !important; z-index: 2; }
+.cards.solved .card:not(.right) { filter: grayscale(.8) brightness(.6); opacity: .45; }
+/* wide screens (tablet/desktop): pictures side by side */
+@media (min-aspect-ratio: 4/5) { .cards { flex-direction: row; align-items: center; } .card { aspect-ratio: 16/9; flex: 1 1 0; height: auto; } }
+
+.star { font-size: 3rem; line-height: 1; animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
+@keyframes pop { from { transform: scale(0) } to { transform: scale(1) } }
+@media (prefers-reduced-motion: reduce) { .talking, .jump, .card.wrong, .star { animation: none; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <canvas id="snow"></canvas>
+
+  <section class="screen" id="s-start">
+    <img class="hero" src="media/common/snowman.webp" alt="Снеговичок">
+    <div class="panel">
+      <span class="eyebrow" id="start-eyebrow">Для родителя</span>
+      <h1 id="start-title">Новогоднее расследование</h1>
+      <p>Включите звук и нажмите кнопку. Дальше ребёнок играет сам: слушает Снеговичка и нажимает на картинку.</p>
+      <div class="btns">
+        <button class="btn" id="go">▶ Начать</button>
+        <button class="btn ghost" id="restart" hidden>Начать сначала</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" id="s-sticker" hidden>
+    <img class="hero" id="sticker-img" alt="">
+  </section>
+
+  <section class="screen" id="s-video" hidden>
+    <button class="round" id="v-round" aria-label="Видео"><video id="v-solo" playsinline preload="auto"></video></button>
+  </section>
+
+  <section class="screen choice" id="s-choice" hidden>
+    <button class="round" id="c-round" aria-label="Послушать вопрос ещё раз">
+      <video id="c-video" playsinline preload="auto"></video>
+      <span class="replay" aria-hidden="true">🔊</span>
+    </button>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="screen" id="s-end" hidden>
+    <div class="star" aria-hidden="true">⭐</div>
+    <img class="hero jump" src="media/common/snowman.webp" alt="Снеговичок радуется">
+    <div class="panel">
+      <span class="eyebrow">Для родителя</span>
+      <h1 id="end-title">Готово!</h1>
+      <p id="end-note"></p>
+      <div class="btns">
+        <button class="btn" id="again">↻ Сыграть ещё раз</button>
+      </div>
+    </div>
+  </section>
+
+  <button class="skip" id="skip" hidden aria-label="Пропустить">⏭</button>
+</div>
+
+<audio id="a-main" preload="auto"></audio>
+<audio id="a-fx" preload="auto"></audio>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+const $ = id => document.getElementById(id);
+const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-end"];
+const show = id => SCREENS.forEach(s => $(s).hidden = s !== id);
+const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video");
+const ALL = [aMain, aFx, vSolo, vChoice];
+const haptic = (kind) => { try { tg && tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
+
+let QUIZ, flat = [], pos = 0, mistakes = 0, token = 0;
+
+// ---------- Telegram setup ----------
+if (tg) {
+  try { tg.ready(); tg.expand(); } catch (e) {}
+  try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {}  // a child's swipe must not close the game
+  try { tg.setHeaderColor("#0f2a4f"); tg.setBackgroundColor("#0f2a4f"); } catch (e) {}
+  try { tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {}
+}
+
+// ---------- progress: Telegram CloudStorage, fallback localStorage ----------
+const store = {
+  get(k) {
+    return new Promise(res => {
+      try { if (tg && tg.CloudStorage && tg.isVersionAtLeast("6.9")) return tg.CloudStorage.getItem(k, (e, v) => res(e ? null : v)); } catch (e) {}
+      try { res(localStorage.getItem(k)); } catch (e) { res(null); }
+    });
+  },
+  set(k, v) {
+    try { if (tg && tg.CloudStorage && tg.isVersionAtLeast("6.9")) return tg.CloudStorage.setItem(k, String(v)); } catch (e) {}
+    try { localStorage.setItem(k, String(v)); } catch (e) {}
+  }
+};
+
+// ---------- media helpers ----------
+function stopAll() { ALL.forEach(m => { m.onended = null; m.pause(); }); }
+function play(m, src) {
+  if (src && !m.src.endsWith(encodeURI(src))) m.src = src;
+  m.currentTime = 0;
+  return m.play().catch(() => {});
+}
+// resolves when media ends; falls back to a timer if it can't play
+function playUntilEnd(m, src, fallbackMs = 4000) {
+  const my = ++token;
+  return new Promise(res => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; res(my === token); } };
+    m.onended = finish;
+    play(m, src).then(() => setTimeout(() => { if (m.paused && m.currentTime === 0) finish(); }, fallbackMs));
+  });
+}
+function unlockMedia() {
+  ALL.forEach(m => { m.muted = true; m.play().then(() => { m.pause(); m.muted = false; }).catch(() => { m.muted = false; }); });
+}
+
+// ---------- engine ----------
+async function boot() {
+  QUIZ = await fetch("quiz.json", { cache: "no-cache" }).then(r => r.json());
+  $("start-title").textContent = QUIZ.title;
+  QUIZ.questions.forEach((q, qi) => q.steps.forEach((s, si) => flat.push({ ...s, qi, si })));
+  const saved = parseInt(await store.get("progress"), 10);
+  if (saved > 0 && saved < flat.length) {
+    pos = saved;
+    $("start-eyebrow").textContent = `Для родителя · вопрос ${flat[pos].qi + 1} из ${QUIZ.questions.length}`;
+    $("go").textContent = "▶ Продолжить";
+    $("restart").hidden = false;
+  } else {
+    $("start-eyebrow").textContent = `Для родителя · ${QUIZ.questions.length} ${plural(QUIZ.questions.length)}`;
+  }
+}
+function plural(n) { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? "вопрос" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "вопроса" : "вопросов"; }
+
+$("go").onclick = () => { unlockMedia(); run(); };
+$("restart").onclick = () => { pos = 0; store.set("progress", 0); unlockMedia(); run(); };
+$("again").onclick = () => { pos = 0; store.set("progress", 0); run(); };
+$("skip").onclick = () => { stopAll(); token++; next(); };
+
+function next() { pos++; run(); }
+function run() {
+  stopAll(); $("skip").hidden = true;
+  if (pos >= flat.length) return finishQuiz();
+  // save at the start of each question so "Продолжить" resumes there
+  const step = flat[pos];
+  if (step.si === 0) store.set("progress", pos);
+  ({ sticker: runSticker, video: runVideo, choice: runChoice })[step.type](step);
+}
+
+async function runSticker(s) {
+  show("s-sticker");
+  const img = $("sticker-img"); img.src = s.img; img.classList.add("talking");
+  $("skip").hidden = false;
+  const mine = await playUntilEnd(aMain, s.audio);
+  img.classList.remove("talking");
+  if (mine) next();
+}
+
+async function runVideo(s) {
+  show("s-video"); $("skip").hidden = false;
+  const mine = await playUntilEnd(vSolo, s.video);
+  if (mine) next();
+}
+
+let solved = false;
+async function runChoice(s) {
+  show("s-choice"); solved = false;
+  const cards = $("cards"), round = $("c-round");
+  cards.className = "cards"; cards.innerHTML = "";
+  s.options.forEach((src, i) => {
+    const b = document.createElement("button");
+    b.className = "card"; b.dataset.i = i; b.setAttribute("aria-label", "Картинка " + (i + 1));
+    b.innerHTML = `<img src="${src}" alt="">`;
+    cards.appendChild(b);
+  });
+  if (s.video) {
+    round.hidden = false; round.classList.remove("small");
+    cards.hidden = true;
+    await playUntilEnd(vChoice, s.video, 2500);
+    if (flat[pos] !== s) return;
+    round.classList.add("small");
+  } else round.hidden = true;
+  cards.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => cards.classList.add("in")));
+}
+$("c-round").onclick = () => {
+  if (solved || !$("c-round").classList.contains("small")) return;
+  stopAll(); play(vChoice);
+};
+$("cards").addEventListener("click", async e => {
+  const card = e.target.closest(".card"), s = flat[pos];
+  if (!card || solved || !$("cards").classList.contains("in")) return;
+  stopAll();
+  if (+card.dataset.i === s.correct) {
+    solved = true; haptic("success");
+    card.classList.add("right"); $("cards").classList.add("solved");
+    burst();
+    const mine = await playUntilEnd(aFx, s.right, 6000);
+    if (mine) next();
+  } else {
+    mistakes++; haptic("error");
+    card.classList.remove("wrong"); void card.offsetWidth; card.classList.add("wrong");
+    play(aFx, s.wrong);
+  }
+});
+
+function finishQuiz() {
+  show("s-end"); store.set("progress", 0); haptic("success"); burst();
+  $("end-title").textContent = QUIZ.questions.length === 1 ? "Вопрос пройден!" : "Все вопросы пройдены!";
+  $("end-note").textContent = mistakes === 0 ? "Без единой ошибки. Настоящий сыщик!" : `Ошибок до верных ответов: ${mistakes}.`;
+  mistakes = 0;
+}
+
+// ---------- snow ----------
+const cv = $("snow"), cx = cv.getContext("2d");
+let flakes = [], W = 0, H = 0;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function size() { const r = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight; cv.width = W * r; cv.height = H * r; cx.setTransform(r, 0, 0, r, 0, 0); }
+function flake(b) { return { x: b ? W / 2 + (Math.random() - .5) * 60 : Math.random() * W, y: b ? H * .55 : Math.random() * H * (flakes.length < 40 ? 1 : 0) - 10, r: 1.5 + Math.random() * 3.5, vx: b ? (Math.random() - .5) * 9 : (Math.random() - .5) * .5, vy: b ? -4 - Math.random() * 7 : .5 + Math.random() * 1.2, g: b ? .18 : 0, gold: b && Math.random() < .5, life: b ? 120 : Infinity }; }
+function burst() { if (!reduce) for (let i = 0; i < 90; i++) flakes.push(flake(true)); }
+function tick() {
+  cx.clearRect(0, 0, W, H);
+  if (flakes.length < 70 && Math.random() < .5) flakes.push(flake(false));
+  flakes = flakes.filter(f => f.y < H + 10 && f.life > 0);
+  for (const f of flakes) { f.vy += f.g; f.x += f.vx; f.y += f.vy; f.life--; cx.fillStyle = f.gold ? "#ffd25e" : "rgba(243,248,255,.85)"; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 7); cx.fill(); }
+  requestAnimationFrame(tick);
+}
+size(); addEventListener("resize", size);
+if (!reduce) tick();
+boot();
+</script>
+</body>
+</html>
