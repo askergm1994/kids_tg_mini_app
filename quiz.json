@@ -77,7 +77,7 @@
             "media/q3/tree.png"
           ],
           "correct": 2,
-          "wrong": "media/common/wrong.mp3"
+          "wrong": "media/q3/wrong-ghost.mp3"
         }
       ]
     }
