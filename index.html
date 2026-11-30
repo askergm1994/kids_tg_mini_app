@@ -71,6 +71,23 @@ body {
 /* wide screens (tablet/desktop): pictures side by side */
 @media (min-aspect-ratio: 4/5) { .cards { flex-direction: row; align-items: center; } .card { aspect-ratio: 16/9; flex: 1 1 0; height: auto; } }
 
+/* find-the-hidden-character */
+.find { justify-content: flex-start; }
+.scene-wrap { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+.scene { position: relative; height: 100%; max-height: 100%; aspect-ratio: 3 / 4; max-width: 100%; border: 5px solid var(--snow); border-radius: 20px; overflow: hidden; box-shadow: 0 8px 0 rgba(0,0,0,.25); touch-action: manipulation; transition: transform .45s cubic-bezier(.3,1.4,.5,1), opacity .3s; }
+.scene.out { transform: translateX(-30%) scale(.9); opacity: 0; }
+.scene.pre { transform: translateX(30%) scale(.9); opacity: 0; transition: none; }
+.scene img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.ring { position: absolute; border-radius: 50%; translate: -50% -50%; pointer-events: none; }
+.ring.found { border: 5px solid var(--gold); box-shadow: 0 0 0 6px rgba(255,210,94,.45), 0 0 40px 14px rgba(255,210,94,.7); animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+.ring.hint { border: 4px solid rgba(255,255,255,.9); box-shadow: 0 0 30px 10px rgba(255,255,255,.6); animation: hint 1.6s ease-in-out; opacity: 0; }
+@keyframes hint { 0%,100% { opacity: 0; scale: .7 } 30%,70% { opacity: 1; scale: 1.05 } }
+.miss { position: absolute; translate: -50% -50%; font-size: 2rem; pointer-events: none; animation: melt .8s ease-out forwards; }
+@keyframes melt { from { opacity: 1; scale: 1 } to { opacity: 0; scale: .3; translate: -50% 10% } }
+.dots { display: flex; gap: 10px; font-size: 1.6rem; line-height: 1; }
+.dots span { opacity: .3; filter: grayscale(1); transition: opacity .3s, filter .3s, transform .3s; }
+.dots span.on { opacity: 1; filter: none; transform: scale(1.2); }
+
 .star { font-size: 3rem; line-height: 1; animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
 @keyframes pop { from { transform: scale(0) } to { transform: scale(1) } }
 @media (prefers-reduced-motion: reduce) { .talking, .jump, .card.wrong, .star { animation: none; } }
@@ -109,6 +126,17 @@ body {
     <div class="cards" id="cards"></div>
   </section>
 
+  <section class="screen find" id="s-find" hidden>
+    <button class="round" id="f-round" aria-label="Послушать задание ещё раз">
+      <video id="f-video" playsinline preload="auto"></video>
+      <span class="replay" aria-hidden="true">🔊</span>
+    </button>
+    <div class="dots" id="f-dots" aria-hidden="true"></div>
+    <div class="scene-wrap" id="f-wrap">
+      <div class="scene" id="f-scene"><img id="f-img" alt="Найди, где спрятался Сквознячок"></div>
+    </div>
+  </section>
+
   <section class="screen" id="s-end" hidden>
     <div class="star" aria-hidden="true">⭐</div>
     <img class="hero jump" src="media/common/snowman.webp" alt="Снеговичок радуется">
@@ -131,10 +159,10 @@ body {
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 const $ = id => document.getElementById(id);
-const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-end"];
+const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-find", "s-end"];
 const show = id => SCREENS.forEach(s => $(s).hidden = s !== id);
-const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video");
-const ALL = [aMain, aFx, vSolo, vChoice];
+const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video");
+const ALL = [aMain, aFx, vSolo, vChoice, vFind];
 const haptic = (kind) => { try { tg && tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
 
 let QUIZ, flat = [], pos = 0, mistakes = 0, token = 0;
@@ -211,7 +239,7 @@ function run() {
   // save at the start of each question so "Продолжить" resumes there
   const step = flat[pos];
   if (step.si === 0) store.set("progress", pos);
-  ({ sticker: runSticker, video: runVideo, choice: runChoice })[step.type](step);
+  ({ sticker: runSticker, video: runVideo, choice: runChoice, find: runFind })[step.type](step);
 }
 
 async function runSticker(s) {
@@ -268,6 +296,89 @@ $("cards").addEventListener("click", async e => {
     mistakes++; haptic("error");
     card.classList.remove("wrong"); void card.offsetWidth; card.classList.add("wrong");
     play(aFx, s.wrong);
+  }
+});
+
+// ---------- find: tap the hidden character on each picture ----------
+let fState = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function plink() { // soft "not here" sound, no file needed
+  try {
+    const C = plink.c || (plink.c = new (window.AudioContext || window.webkitAudioContext)());
+    const o = C.createOscillator(), g = C.createGain(), t = C.currentTime;
+    o.type = "sine"; o.frequency.setValueAtTime(880, t); o.frequency.exponentialRampToValueAtTime(440, t + .25);
+    g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .3);
+    o.connect(g).connect(C.destination); o.start(t); o.stop(t + .32);
+  } catch (e) {}
+}
+async function runFind(s) {
+  show("s-find");
+  fState = { s, i: 0, misses: 0, busy: true };
+  const round = $("f-round"), wrap = $("f-wrap");
+  $("f-dots").innerHTML = s.scenes.map(() => "<span>❄️</span>").join("");
+  wrap.hidden = true; $("f-dots").hidden = true;
+  if (s.video) {
+    round.hidden = false; round.classList.remove("small");
+    await playUntilEnd(vFind, s.video, 2500);
+    if (flat[pos] !== s) return;
+    round.classList.add("small");
+  } else round.hidden = true;
+  wrap.hidden = false; $("f-dots").hidden = false;
+  showScene(0, true);
+}
+function showScene(i, first) {
+  const sc = $("f-scene"), d = fState.s.scenes[i];
+  sc.querySelectorAll(".ring,.miss").forEach(n => n.remove());
+  const img = $("f-img");
+  img.onload = () => { sc.style.aspectRatio = img.naturalWidth + " / " + img.naturalHeight; };
+  img.src = d.img;
+  sc.classList.remove("out"); sc.classList.add("pre"); void sc.offsetWidth; sc.classList.remove("pre");
+  fState.i = i; fState.misses = 0; fState.busy = false;
+}
+function ring(cls, d, sc) {
+  const r = document.createElement("div"), w = sc.clientWidth;
+  r.className = "ring " + cls;
+  r.style.left = d.x * 100 + "%"; r.style.top = d.y * 100 + "%";
+  r.style.width = r.style.height = d.r * 2 * w + "px";
+  sc.appendChild(r); return r;
+}
+$("f-round").onclick = () => {
+  if (!fState || !$("f-round").classList.contains("small")) return;
+  stopAll(); play(vFind);
+};
+$("f-scene").addEventListener("pointerdown", async e => {
+  if (!fState || fState.busy) return;
+  const sc = $("f-scene"), rect = sc.getBoundingClientRect(), d = fState.s.scenes[fState.i];
+  const x = (e.clientX - rect.left) / rect.width, y = (e.clientY - rect.top) / rect.height;
+  const dist = Math.hypot(x - d.x, (y - d.y) * rect.height / rect.width);
+  if (dist <= d.r) {
+    fState.busy = true; haptic("success");
+    stopAll(); ring("found", d, sc); burst();
+    $("f-dots").children[fState.i].classList.add("on");
+    play(aFx, fState.s.found);
+    await sleep(1600);
+    if (flat[pos] !== fState.s) return;
+    if (fState.i + 1 < fState.s.scenes.length) {
+      sc.classList.add("out"); await sleep(350); showScene(fState.i + 1);
+    } else {
+      // all found: Снеговичок comments, then next step
+      const st = fState.s; fState = null;
+      if (st.done) {
+        show("s-sticker");
+        const img = $("sticker-img"); img.src = st.hero || "media/common/snowman.webp"; img.classList.add("talking");
+        const mine = await playUntilEnd(aMain, st.done);
+        img.classList.remove("talking");
+        if (!mine) return;
+      }
+      next();
+    }
+  } else {
+    fState.misses++; haptic("warning");
+    const m = document.createElement("div"); m.className = "miss"; m.textContent = "❄️";
+    m.style.left = x * 100 + "%"; m.style.top = y * 100 + "%"; sc.appendChild(m);
+    setTimeout(() => m.remove(), 900);
+    if (fState.s.miss) play(aFx, fState.s.miss); else plink();
+    if (fState.misses % 3 === 0) { const h = ring("hint", d, sc); setTimeout(() => h.remove(), 1700); }
   }
 });
 
