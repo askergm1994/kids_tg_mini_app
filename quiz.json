@@ -79,7 +79,7 @@
           ],
           "correct": 2,
           "wrong": "media/q3/wrong-ghost.mp3",
-          "right": "media/q3/right.mp3"
+          "right": "media/q3/right-v2.mp3"
         }
       ]
     },
@@ -97,7 +97,7 @@
             "media/q4/sled.png"
           ],
           "correct": 1,
-          "right": "media/q4/right.mp3",
+          "right": "media/q4/right-v2.mp3",
           "wrong": "media/q3/wrong-ghost.mp3"
         }
       ]
@@ -116,7 +116,8 @@
             "media/q5/snowflake.png"
           ],
           "correct": 2,
-          "wrong": "media/q3/wrong-ghost.mp3"
+          "wrong": "media/q3/wrong-ghost.mp3",
+          "right": "media/q5/right-v2.mp3"
         }
       ]
     },
@@ -132,7 +133,7 @@
           "type": "task",
           "video": "media/q6/find-items.mp4",
           "note": "Ребёнок ищет дома 3 белых, 2 синих и 1 зелёный предмет. Нажмите, когда все шесть будут найдены.",
-          "right": "media/q6/right.mp3"
+          "right": "media/q6/right-v2.mp3"
         }
       ]
     },
@@ -163,7 +164,7 @@
           "type": "task",
           "video": "media/q8/ice.mp4",
           "note": "Ребёнок выкладывает дорожку из подушек и игрушек до соседней комнаты и проходит по ней. Нажмите, когда дойдёт.",
-          "right": "media/q8/right.mp3"
+          "right": "media/q8/right-v2.mp3"
         }
       ]
     },
@@ -205,7 +206,7 @@
         {
           "type": "sticker",
           "img": "media/common/santa.webp",
-          "audio": "media/q11/intro.mp3"
+          "audio": "media/q11/intro-v2.mp3"
         },
         {
           "type": "choice",
@@ -217,8 +218,8 @@
             "media/q11/boy.png"
           ],
           "correct": 2,
-          "right": "media/q11/right-truck.mp3",
-          "wrong": "media/q11/wrong.mp3"
+          "right": "media/q11/right-truck-v2.mp3",
+          "wrong": "media/q11/wrong-v2.mp3"
         },
         {
           "type": "choice",
@@ -230,8 +231,8 @@
             "media/q11/butterfly.png"
           ],
           "correct": 0,
-          "right": "media/q11/right-honey.mp3",
-          "wrong": "media/q11/wrong.mp3"
+          "right": "media/q11/right-honey-v2.mp3",
+          "wrong": "media/q11/wrong-v2.mp3"
         },
         {
           "type": "choice",
@@ -243,8 +244,8 @@
             "media/q11/girl.png"
           ],
           "correct": 2,
-          "right": "media/q11/right-doll.mp3",
-          "wrong": "media/q11/wrong.mp3"
+          "right": "media/q11/right-doll-v2.mp3",
+          "wrong": "media/q11/wrong-v2.mp3"
         },
         {
           "type": "choice",
@@ -256,8 +257,8 @@
             "media/q11/cat.png"
           ],
           "correct": 1,
-          "right": "media/q11/right-carrot.mp3",
-          "wrong": "media/q11/wrong.mp3"
+          "right": "media/q11/right-carrot-v2.mp3",
+          "wrong": "media/q11/wrong-v2.mp3"
         }
       ]
     },
