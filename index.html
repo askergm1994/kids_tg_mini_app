@@ -71,6 +71,11 @@ body {
 /* wide screens (tablet/desktop): pictures side by side */
 @media (min-aspect-ratio: 4/5) { .cards { flex-direction: row; align-items: center; } .card { aspect-ratio: 16/9; flex: 1 1 0; height: auto; } }
 
+/* icon answers (transparent PNG): three squares in a row */
+.cards.icons { flex: none; flex-direction: row; align-items: center; margin-top: auto; margin-bottom: auto; }
+.cards.icons .card { flex: 1 1 0; aspect-ratio: 1; height: auto; background: rgba(243,248,255,.92); }
+.cards.icons .card img { object-fit: contain; padding: 7%; }
+
 /* find-the-hidden-character */
 .find { justify-content: flex-start; }
 .scene-wrap { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
@@ -165,6 +170,7 @@ const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-
 const ALL = [aMain, aFx, vSolo, vChoice, vFind];
 const haptic = (kind) => { try { tg && tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 let QUIZ, flat = [], pos = 0, mistakes = 0, token = 0;
 
 // ---------- Telegram setup ----------
@@ -201,7 +207,12 @@ function playUntilEnd(m, src, fallbackMs = 4000) {
   const my = ++token;
   return new Promise(res => {
     let done = false;
-    const finish = () => { if (!done) { done = true; res(my === token); } };
+    const finish = () => {
+      if (done) return; done = true;
+      // some round videos end on a black frame: step back so the character stays visible
+      if (m.tagName === "VIDEO" && m.duration) { try { m.currentTime = Math.max(0, m.duration - 0.4); } catch (e) {} }
+      res(my === token);
+    };
     m.onended = finish;
     play(m, src).then(() => setTimeout(() => { if (m.paused && m.currentTime === 0) finish(); }, fallbackMs));
   });
@@ -261,7 +272,7 @@ let solved = false;
 async function runChoice(s) {
   show("s-choice"); solved = false;
   const cards = $("cards"), round = $("c-round");
-  cards.className = "cards"; cards.innerHTML = "";
+  cards.className = "cards" + (s.style === "icons" ? " icons" : ""); cards.innerHTML = "";
   s.options.forEach((src, i) => {
     const b = document.createElement("button");
     b.className = "card"; b.dataset.i = i; b.setAttribute("aria-label", "Картинка " + (i + 1));
@@ -290,7 +301,9 @@ $("cards").addEventListener("click", async e => {
     solved = true; haptic("success");
     card.classList.add("right"); $("cards").classList.add("solved");
     burst();
-    const mine = await playUntilEnd(aFx, s.right, 6000);
+    let mine;
+    if (s.right) mine = await playUntilEnd(aFx, s.right, 6000);
+    else { chime(); mine = (await sleep(1800), flat[pos] === s); }
     if (mine) next();
   } else {
     mistakes++; haptic("error");
@@ -299,9 +312,19 @@ $("cards").addEventListener("click", async e => {
   }
 });
 
+function chime() { // short happy arpeggio when a question has no praise recording
+  try {
+    const C = plink.c || (plink.c = new (window.AudioContext || window.webkitAudioContext)());
+    [523, 659, 784, 1047].forEach((f, i) => {
+      const o = C.createOscillator(), g = C.createGain(), t = C.currentTime + i * .12;
+      o.type = "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + .5);
+      o.connect(g).connect(C.destination); o.start(t); o.stop(t + .55);
+    });
+  } catch (e) {}
+}
 // ---------- find: tap the hidden character on each picture ----------
 let fState = null;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 function plink() { // soft "not here" sound, no file needed
   try {
     const C = plink.c || (plink.c = new (window.AudioContext || window.webkitAudioContext)());

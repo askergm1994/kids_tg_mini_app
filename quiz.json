@@ -57,6 +57,29 @@
           "hero": "media/common/snowman.webp"
         }
       ]
+    },
+    {
+      "id": "q3",
+      "name": "Загадка про ёлочку",
+      "steps": [
+        {
+          "type": "sticker",
+          "img": "media/common/ghost.webp",
+          "audio": "media/q3/ghost-intro.mp3"
+        },
+        {
+          "type": "choice",
+          "style": "icons",
+          "video": "media/q3/riddle-tree.mp4",
+          "options": [
+            "media/q3/palm.png",
+            "media/q3/cactus.png",
+            "media/q3/tree.png"
+          ],
+          "correct": 2,
+          "wrong": "media/common/wrong.mp3"
+        }
+      ]
     }
   ]
 }

@@ -7,3 +7,6 @@
 - `media/` — картинки, голоса и видео.
 
 Прогресс ребёнка хранится в Telegram CloudStorage (или в браузере, если открыто не в Telegram).
+
+## Источники картинок
+- `media/q3/tree.png`, `cactus.png`, `palm.png` — [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) от Microsoft, лицензия MIT.
