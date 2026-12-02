@@ -1,5 +1,22 @@
 {
   "title": "Новогоднее расследование",
+  "highFive": {
+    "text": "Дай пять, если готов двигаться дальше!",
+    "clap": null,
+    "character": "snowman",
+    "characters": {
+      "snowman": {
+        "img": "media/common/snowman.webp",
+        "audio": null,
+        "video": null
+      },
+      "santa": {
+        "img": "media/common/santa.webp",
+        "audio": null,
+        "video": null
+      }
+    }
+  },
   "questions": [
     {
       "id": "q1",
@@ -219,7 +236,8 @@
           ],
           "correct": 2,
           "right": "media/q11/right-truck-v2.mp3",
-          "wrong": "media/q11/wrong-v2.mp3"
+          "wrong": "media/q11/wrong-v2.mp3",
+          "highFive": "santa"
         },
         {
           "type": "choice",
@@ -232,7 +250,8 @@
           ],
           "correct": 0,
           "right": "media/q11/right-honey-v2.mp3",
-          "wrong": "media/q11/wrong-v2.mp3"
+          "wrong": "media/q11/wrong-v2.mp3",
+          "highFive": "santa"
         },
         {
           "type": "choice",
@@ -245,7 +264,8 @@
           ],
           "correct": 2,
           "right": "media/q11/right-doll-v2.mp3",
-          "wrong": "media/q11/wrong-v2.mp3"
+          "wrong": "media/q11/wrong-v2.mp3",
+          "highFive": "santa"
         },
         {
           "type": "choice",
@@ -258,7 +278,8 @@
           ],
           "correct": 1,
           "right": "media/q11/right-carrot-v2.mp3",
-          "wrong": "media/q11/wrong-v2.mp3"
+          "wrong": "media/q11/wrong-v2.mp3",
+          "highFive": "santa"
         }
       ]
     },
