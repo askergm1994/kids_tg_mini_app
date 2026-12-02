@@ -41,6 +41,8 @@ body {
 .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #c99a22; }
 .btn.ghost { background: transparent; color: var(--ice); box-shadow: none; font-size: 1rem; padding: 8px 16px; }
 .skip { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 3; background: rgba(255,255,255,.15); color: var(--snow); border: 0; border-radius: 999px; width: 44px; height: 44px; font-size: 1.2rem; }
+.back { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 3; background: rgba(255,255,255,.12); color: rgba(243,248,255,.8); border: 0; border-radius: 999px; width: 44px; height: 44px; font: 900 1.4rem/1 var(--font); }
+.back:active, .skip:active { background: rgba(255,255,255,.3); }
 
 .hero { width: min(62vw, 260px); max-height: 45vh; object-fit: contain; filter: drop-shadow(0 10px 18px rgba(0,0,0,.35)); transform-origin: 50% 100%; }
 .talking { animation: talk .42s ease-in-out infinite alternate; }
@@ -97,6 +99,18 @@ body {
 #s-video .round { width: min(84vw, 360px, 58vh); }
 #s-video .round.wide { border-radius: 20px; aspect-ratio: auto; background: #000; width: 100%; max-height: 100%; }
 #s-video .round.wide video { object-fit: contain; }
+/* pause on tap (step "pause": true) */
+.pausebadge { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 96px; height: 96px; border-radius: 50%; background: rgba(8,24,48,.6); color: #fff; display: grid; place-items: center; font-size: 2.6rem; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.paused .pausebadge { opacity: 1; background: var(--gold); color: var(--ink); box-shadow: 0 6px 0 #c99a22; }
+.pausebadge.flash { animation: flash .7s ease-out; }
+@keyframes flash { 0% { opacity: 1 } 100% { opacity: 0 } }
+
+/* «нажми, когда будешь готов» before a video */
+.ready { justify-content: center; gap: 14px; }
+.ready .round { width: min(62vw, 260px, 40vh); }
+.go-big { border: 0; width: min(46vw, 190px); aspect-ratio: 1; border-radius: 50%; background: var(--gold); color: var(--ink); font-size: min(20vw, 84px); display: grid; place-items: center; box-shadow: 0 8px 0 #c99a22, 0 0 0 14px rgba(255,210,94,.25); cursor: pointer; touch-action: manipulation; animation: breathe 1.2s ease-in-out infinite alternate; }
+.go-big:active { transform: translateY(5px); box-shadow: 0 3px 0 #c99a22; }
+@keyframes breathe { from { scale: 1 } to { scale: 1.08 } }
 
 /* choice with a picture prompt on top (gift in a box) */
 .prompt { flex: 1 1 0; min-height: 0; max-width: 100%; display: flex; justify-content: center; }
@@ -124,7 +138,7 @@ body {
 
 .star { font-size: 3rem; line-height: 1; animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
 @keyframes pop { from { transform: scale(0) } to { transform: scale(1) } }
-@media (prefers-reduced-motion: reduce) { .palm.ready, .palm.hit, .talking, .jump, .card.wrong, .star { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .palm.ready, .palm.hit, .go-big, .talking, .jump, .card.wrong, .star { animation: none; } }
 </style>
 </head>
 <body>
@@ -149,7 +163,14 @@ body {
   </section>
 
   <section class="screen" id="s-video" hidden>
-    <button class="round" id="v-round" aria-label="Видео"><video id="v-solo" playsinline preload="auto"></video></button>
+    <button class="round" id="v-round" aria-label="Видео"><video id="v-solo" playsinline preload="auto"></video><span class="pausebadge" id="v-badge" aria-hidden="true">⏸</span></button>
+  </section>
+
+  <section class="screen ready" id="s-ready" hidden>
+    <img class="hero" id="ready-hero" alt="">
+    <button class="round" id="ready-round" hidden aria-label="Видео"><video id="ready-video" playsinline preload="auto"></video></button>
+    <button class="go-big" id="ready-go" aria-label="Я готов">▶</button>
+    <p class="five-text" id="ready-text"></p>
   </section>
 
   <section class="screen choice" id="s-choice" hidden>
@@ -206,6 +227,7 @@ body {
     </div>
   </section>
 
+  <button class="back" id="back" hidden aria-label="Назад, на предыдущий шаг">↩</button>
   <button class="skip" id="skip" hidden aria-label="Пропустить">⏭</button>
 </div>
 
@@ -215,10 +237,10 @@ body {
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 const $ = id => document.getElementById(id);
-const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-find", "s-five", "s-end"];
+const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-find", "s-five", "s-ready", "s-end"];
 const show = id => SCREENS.forEach(s => $(s).hidden = s !== id);
-const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video"), vTask = $("t-video"), vFive = $("five-video");
-const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask, vFive];
+const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video"), vTask = $("t-video"), vFive = $("five-video"), vReady = $("ready-video");
+const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask, vFive, vReady];
 const haptic = (kind) => { try { tg && tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
 
 // test mode: «⏭» on every step. On: ?test=1 in the link, startapp=test, or 5 quick taps on Снеговичок on the start screen. Off: ?test=0 or 5 taps again.
@@ -313,11 +335,15 @@ function plural(n) { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m10
 $("go").onclick = () => { unlockMedia(); run(); };
 $("restart").onclick = () => { pos = 0; store.set("progress", 0); unlockMedia(); run(); };
 $("again").onclick = () => { pos = 0; store.set("progress", 0); run(); };
-$("skip").onclick = () => { if (pos >= flat.length) return; stopAll(); token++; fiveGen++; if (fiveTap) fiveTap(); solved = true; fState = null; next(); };
+// leave the current step: stop media and cancel everything still waiting in it
+function abortStep() { stopAll(); token++; fiveGen++; if (fiveTap) fiveTap(); if (readyTap) readyTap(); solved = true; fState = null; }
+$("skip").onclick = () => { if (pos >= flat.length) return; abortStep(); next(); };
+// «↩»: back to the start of the previous step (a child may skip one by accident)
+$("back").onclick = () => { if (pos <= 0 || pos >= flat.length) return; abortStep(); haptic("warning"); pos--; run(); };
 
 function next() { pos++; run(); }
 function run() {
-  stopAll(); $("skip").hidden = !TEST;
+  stopAll(); $("skip").hidden = !TEST; $("back").hidden = pos <= 0 || pos >= flat.length;
   if (pos >= flat.length) return finishQuiz();
   // save at the start of each question so "Продолжить" resumes there
   const step = flat[pos];
@@ -334,8 +360,10 @@ async function runSticker(s) {
 }
 
 async function runVideo(s) {
+  if (s.ready && !(await waitReady(s))) return;
   show("s-video");
   const box = $("v-round");
+  box.classList.remove("paused"); $("v-badge").className = "pausebadge";
   box.classList.toggle("wide", !!s.wide);
   box.style.width = box.style.aspectRatio = "";
   if (s.wide) {
@@ -346,8 +374,43 @@ async function runVideo(s) {
     };
   }
   const mine = await playUntilEnd(vSolo, s.video, s.wide ? 6000 : 4000);
-  if (mine) next();
+  if (mine && flat[pos] === s) next();
 }
+// "pause": true on a video step: tap the video to pause, tap again to go on
+$("v-round").onclick = () => {
+  const s = flat[pos], box = $("v-round"), badge = $("v-badge");
+  if (!s || s.type !== "video" || !s.pause || $("s-video").hidden || vSolo.ended) return;
+  if (vSolo.paused) {
+    vSolo.play().catch(() => {}); box.classList.remove("paused");
+    badge.textContent = "▶"; badge.classList.remove("flash"); void badge.offsetWidth; badge.classList.add("flash");
+  } else {
+    vSolo.pause(); box.classList.add("paused"); badge.classList.remove("flash"); badge.textContent = "▶";
+  }
+};
+
+// ---------- «нажми, когда будешь готов» before a video ----------
+// step "ready": true (default text) or {text, img, audio, video}: the character asks (if a recording is given), the child taps ▶
+let readyTap = null;
+async function waitReady(s) {
+  const c = typeof s.ready === "object" ? s.ready : {};
+  const def = (QUIZ.ready || {});
+  const text = c.text || def.text || "Нажми, когда будешь готов!";
+  const img = c.img || def.img || "media/common/snowman.webp";
+  show("s-ready");
+  const hero = $("ready-hero"), round = $("ready-round"), go = $("ready-go");
+  $("ready-text").textContent = text;
+  hero.hidden = !!c.video; hero.src = img;
+  round.hidden = !c.video;
+  readyTap = null;
+  if (c.video) playUntilEnd(vReady, c.video, 3000);
+  else if (c.audio) { hero.classList.add("talking"); playUntilEnd(aMain, c.audio).then(() => hero.classList.remove("talking")); }
+  await new Promise(res => { readyTap = res; });
+  readyTap = null; hero.classList.remove("talking");
+  if (flat[pos] !== s || $("s-ready").hidden) return false;
+  stopAll(); token++; haptic("success");
+  return true;
+}
+$("ready-go").onclick = () => { if (readyTap) readyTap(); };
 
 // ---------- real-world task: instruction, then the parent presses «Готово» ----------
 async function runTask(s) {
@@ -357,8 +420,7 @@ async function runTask(s) {
   $("t-note").textContent = s.note || "Нажмите, когда ребёнок выполнит задание.";
   if (s.video) {
     round.hidden = false; round.classList.remove("small");
-    await playUntilEnd(vTask, s.video, 2500);
-    if (flat[pos] !== s) return;
+    if (!(await playUntilEnd(vTask, s.video, 2500)) || flat[pos] !== s) return;
     round.classList.add("small");
   } else round.hidden = true;
   if (s.img) { $("t-img").src = s.img; art.hidden = false; }
@@ -400,8 +462,7 @@ async function runChoice(s) {
   if (s.video) {
     round.hidden = false; round.classList.remove("small");
     cards.hidden = true;
-    await playUntilEnd(vChoice, s.video, 2500);
-    if (flat[pos] !== s) return;
+    if (!(await playUntilEnd(vChoice, s.video, 2500)) || flat[pos] !== s) return;
     round.classList.add("small");
   } else round.hidden = true;
   cards.hidden = false;
@@ -515,8 +576,7 @@ async function runFind(s) {
   wrap.hidden = true; $("f-dots").hidden = true;
   if (s.video) {
     round.hidden = false; round.classList.remove("small");
-    await playUntilEnd(vFind, s.video, 2500);
-    if (flat[pos] !== s) return;
+    if (!(await playUntilEnd(vFind, s.video, 2500)) || flat[pos] !== s) return;
     round.classList.add("small");
   } else round.hidden = true;
   wrap.hidden = false; $("f-dots").hidden = false;
@@ -581,7 +641,7 @@ $("f-scene").addEventListener("pointerdown", async e => {
 });
 
 function finishQuiz() {
-  show("s-end"); $("skip").hidden = true; store.set("progress", 0); haptic("success"); burst();
+  show("s-end"); $("skip").hidden = true; $("back").hidden = true; store.set("progress", 0); haptic("success"); burst();
   $("end-title").textContent = QUIZ.questions.length === 1 ? "Вопрос пройден!" : "Все вопросы пройдены!";
   $("end-note").textContent = mistakes === 0 ? "Без единой ошибки. Настоящий сыщик!" : `Ошибок до верных ответов: ${mistakes}.`;
   $("end-extra").hidden = !QUIZ.endNote; $("end-extra").textContent = QUIZ.endNote || "";

@@ -165,7 +165,14 @@
         {
           "type": "video",
           "wide": true,
-          "video": "media/q7/dance.mp4"
+          "video": "media/q7/dance.mp4",
+          "pause": true,
+          "ready": {
+            "text": "Нажми, когда будешь готов танцевать!",
+            "img": "media/common/snowman.webp",
+            "audio": null,
+            "video": null
+          }
         },
         {
           "type": "video",
