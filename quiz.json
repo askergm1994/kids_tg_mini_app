@@ -115,6 +115,10 @@
           ],
           "correct": 1,
           "right": "media/q4/right-v2.mp3",
+          "rightVideo": {
+            "video": "media/q4/right-snowman.mp4",
+            "bg": null
+          },
           "wrong": "media/q3/wrong-ghost.mp3"
         }
       ]

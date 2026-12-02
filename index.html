@@ -136,6 +136,14 @@ body {
 @keyframes slap { 0% { transform: scale(1.25); } 100% { transform: scale(.9); } }
 .five-text { margin: 0; font-size: 1.35rem; font-weight: 900; text-align: center; text-wrap: balance; max-width: 22ch; text-shadow: 0 2px 8px rgba(0,0,0,.4); }
 
+/* full-screen talking character: video on a green screen, keyed out in a canvas, snow on top */
+.screen.char { position: fixed; inset: 0; max-width: none; padding: 0; z-index: 1; }
+.char canvas { position: absolute; left: 50%; bottom: 0; translate: -50% 0; height: min(100%, 177.78vw); aspect-ratio: 9 / 16; animation: rise .45s cubic-bezier(.3,1.3,.5,1); }
+.char video { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+.stage.char-on { background-size: cover; background-position: center; }
+.stage.char-on #snow { z-index: 2; }
+@keyframes rise { from { transform: translateY(12%); opacity: 0 } to { transform: none; opacity: 1 } }
+
 .star { font-size: 3rem; line-height: 1; animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
 @keyframes pop { from { transform: scale(0) } to { transform: scale(1) } }
 @media (prefers-reduced-motion: reduce) { .palm.ready, .palm.hit, .go-big, .talking, .jump, .card.wrong, .star { animation: none; } }
@@ -213,6 +221,11 @@ body {
     <p class="five-text" id="five-text"></p>
   </section>
 
+  <section class="screen char" id="s-char" hidden>
+    <canvas id="char-canvas" width="720" height="1280"></canvas>
+    <video id="char-video" playsinline preload="auto"></video>
+  </section>
+
   <section class="screen" id="s-end" hidden>
     <div class="star" aria-hidden="true">⭐</div>
     <img class="hero jump" src="media/common/snowman.webp" alt="Снеговичок радуется">
@@ -237,10 +250,13 @@ body {
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 const $ = id => document.getElementById(id);
-const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-find", "s-five", "s-ready", "s-end"];
-const show = id => SCREENS.forEach(s => $(s).hidden = s !== id);
-const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video"), vTask = $("t-video"), vFive = $("five-video"), vReady = $("ready-video");
-const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask, vFive, vReady];
+const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-find", "s-five", "s-ready", "s-char", "s-end"];
+const show = id => {
+  SCREENS.forEach(s => $(s).hidden = s !== id);
+  if (id !== "s-char") { const st = document.querySelector(".stage"); st.classList.remove("char-on"); st.style.backgroundImage = ""; }
+};
+const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video"), vTask = $("t-video"), vFive = $("five-video"), vReady = $("ready-video"), vChar = $("char-video");
+const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask, vFive, vReady, vChar];
 const haptic = (kind) => { try { tg && tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
 
 // test mode: «⏭» on every step. On: ?test=1 in the link, startapp=test, or 5 quick taps on Снеговичок on the start screen. Off: ?test=0 or 5 taps again.
@@ -481,9 +497,10 @@ $("cards").addEventListener("click", async e => {
     card.classList.add("right"); $("cards").classList.add("solved");
     burst();
     let mine;
-    if (s.right) mine = await playUntilEnd(aFx, s.right, 6000);
+    if (s.rightVideo) { await sleep(700); mine = flat[pos] === s && await playChar(s.rightVideo); }
+    else if (s.right) mine = await playUntilEnd(aFx, s.right, 6000);
     else { chime(); mine = (await sleep(1800), flat[pos] === s); }
-    if (mine && s.right) mine = await highFive(s);
+    if (mine && (s.right || s.rightVideo)) mine = await highFive(s);
     if (mine) next();
   } else {
     mistakes++; haptic("error");
@@ -491,6 +508,67 @@ $("cards").addEventListener("click", async e => {
     play(aFx, s.wrong);
   }
 });
+
+// ---------- full-screen character clip on a green screen ----------
+// step "rightVideo": "file.mp4" or {video, bg}: the clip is shown full screen over the scene,
+// the green background is removed live (WebGL, 2D canvas as a fallback), falling snow stays on top.
+const charCv = $("char-canvas");
+let charGL = null, char2D = null, charLoop = 0;
+function charInit() {
+  if (charGL || char2D) return;
+  try {
+    const gl = charCv.getContext("webgl", { premultipliedAlpha: true, alpha: true });
+    const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+    const p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}"));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec2 v;uniform sampler2D t;void main(){vec4 c=texture2D(t,v);float m=max(c.r,c.b);float d=c.g-m;float a=1.-smoothstep(.1,.36,d);vec3 o=vec3(c.r,min(c.g,m+.03),c.b);gl_FragColor=vec4(o*a,a);}"));
+    gl.bindAttribLocation(p, 0, "a"); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("gl");
+    gl.useProgram(p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    charGL = gl;
+  } catch (e) { charGL = null; char2D = charCv.getContext("2d", { willReadFrequently: true }); }
+}
+function charDraw() {
+  if (vChar.readyState < 2) return;
+  const w = vChar.videoWidth, h = vChar.videoHeight;
+  if (w && (charCv.width !== w || charCv.height !== h)) { charCv.width = w; charCv.height = h; }
+  if (charGL) {
+    const gl = charGL;
+    gl.viewport(0, 0, charCv.width, charCv.height);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vChar);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  } else if (char2D) {
+    char2D.drawImage(vChar, 0, 0, charCv.width, charCv.height);
+    const img = char2D.getImageData(0, 0, charCv.width, charCv.height), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const m = Math.max(d[i], d[i + 2]), k = d[i + 1] - m;
+      if (k > 25) { const a = Math.max(0, 1 - (k - 25) / 67); d[i + 3] = 255 * a; d[i + 1] = Math.min(d[i + 1], m + 8); }
+    }
+    char2D.putImageData(img, 0, 0);
+  }
+}
+async function playChar(c) {
+  if (typeof c === "string") c = { video: c };
+  const s = flat[pos];
+  charInit(); show("s-char");
+  const st = document.querySelector(".stage");
+  st.classList.add("char-on"); st.style.backgroundImage = c.bg ? `url("${c.bg}")` : "";
+  if (charGL) charGL.clear(charGL.COLOR_BUFFER_BIT); else if (char2D) char2D.clearRect(0, 0, charCv.width, charCv.height);
+  const loop = ++charLoop;
+  const frame = () => { if (loop !== charLoop || $("s-char").hidden) return; charDraw(); requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+  const mine = await playUntilEnd(vChar, c.video, 4000);
+  charDraw(); charLoop++;
+  if (mine && flat[pos] === s) await sleep(300);
+  return mine && flat[pos] === s;
+}
 
 // ---------- «Дай пять» after praise ----------
 // quiz.json: "highFive" = defaults (text, clap, character presets);
