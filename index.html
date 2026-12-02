@@ -259,15 +259,6 @@ const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-
 const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask, vFive, vReady, vChar];
 const haptic = (kind) => { try { tg && tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
 
-// test mode: «⏭» on every step. On: ?test=1 in the link, startapp=test, or 5 quick taps on Снеговичок on the start screen. Off: ?test=0 or 5 taps again.
-let TEST = false;
-try { TEST = localStorage.getItem("test") === "1"; } catch (e) {}
-const qp = new URLSearchParams(location.search).get("test");
-const sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
-if (qp === "1" || sp === "test") TEST = true;
-if (qp === "0") TEST = false;
-function saveTest() { try { localStorage.setItem("test", TEST ? "1" : "0"); } catch (e) {} }
-saveTest();
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let QUIZ, flat = [], pos = 0, mistakes = 0, token = 0;
@@ -334,18 +325,7 @@ async function boot() {
   } else {
     $("start-eyebrow").textContent = `Для родителя · ${QUIZ.questions.length} ${plural(QUIZ.questions.length)}`;
   }
-  markTest();
 }
-function markTest() {
-  const e = $("start-eyebrow");
-  e.textContent = e.textContent.replace(/ · тест$/, "") + (TEST ? " · тест" : "");
-}
-let taps = [];
-document.querySelector("#s-start .hero").addEventListener("click", () => {
-  const now = Date.now();
-  taps = taps.filter(t => now - t < 2000); taps.push(now);
-  if (taps.length >= 5) { taps = []; TEST = !TEST; saveTest(); markTest(); haptic("success"); }
-});
 function plural(n) { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? "вопрос" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "вопроса" : "вопросов"; }
 
 $("go").onclick = () => { unlockMedia(); run(); };
@@ -354,12 +334,12 @@ $("again").onclick = () => { pos = 0; store.set("progress", 0); run(); };
 // leave the current step: stop media and cancel everything still waiting in it
 function abortStep() { stopAll(); token++; fiveGen++; if (fiveTap) fiveTap(); if (readyTap) readyTap(); solved = true; fState = null; }
 $("skip").onclick = () => { if (pos >= flat.length) return; abortStep(); next(); };
-// «↩»: back to the start of the previous step (a child may skip one by accident)
+// «⏭» always visible (parents need it); «↩»: back to the start of the previous step (a child may skip one by accident)
 $("back").onclick = () => { if (pos <= 0 || pos >= flat.length) return; abortStep(); haptic("warning"); pos--; run(); };
 
 function next() { pos++; run(); }
 function run() {
-  stopAll(); $("skip").hidden = !TEST; $("back").hidden = pos <= 0 || pos >= flat.length;
+  stopAll(); $("skip").hidden = pos >= flat.length; $("back").hidden = pos <= 0 || pos >= flat.length;
   if (pos >= flat.length) return finishQuiz();
   // save at the start of each question so "Продолжить" resumes there
   const step = flat[pos];
