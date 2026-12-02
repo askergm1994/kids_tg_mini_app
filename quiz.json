@@ -1,20 +1,14 @@
 {
   "title": "Новогоднее расследование",
+  "ready": { "who": "snowman" },
   "highFive": {
     "text": "Дай пять, если готов двигаться дальше!",
     "clap": null,
     "character": "snowman",
     "characters": {
-      "snowman": {
-        "img": "media/common/snowman.webp",
-        "audio": null,
-        "video": null
-      },
-      "santa": {
-        "img": "media/common/santa.webp",
-        "audio": null,
-        "video": null
-      }
+      "snowman": { "who": "snowman", "img": "media/common/snowman.webp", "audio": null, "video": null },
+      "ghost": { "who": "ghost", "img": "media/common/ghost.webp", "audio": null, "video": null },
+      "santa": { "who": "santa", "img": "media/common/santa.webp", "audio": null, "video": null }
     }
   },
   "questions": [
@@ -22,22 +16,15 @@
       "id": "q1",
       "name": "След Сквознячка",
       "steps": [
-        {
-          "type": "video",
-          "video": "media/q1/intro-talk.mp4"
-        },
+        { "type": "talk", "who": "snowman", "audio": "media/q1/intro-talk.mp3" },
         {
           "type": "choice",
-          "video": "media/q1/ask.mp4",
-          "options": [
-            "media/q1/paws.jpg",
-            "media/q1/flakes.jpg",
-            "media/q1/boots.jpg"
-          ],
+          "who": "snowman",
+          "audio": "media/q1/ask.mp3",
+          "options": ["media/q1/paws.jpg", "media/q1/flakes.jpg", "media/q1/boots.jpg"],
           "correct": 1,
           "right": "media/q1/right.mp3",
-          "wrong": "media/common/wrong.mp3",
-          "hero": "media/common/snowman.webp"
+          "wrong": "media/common/wrong.mp3"
         }
       ]
     },
@@ -47,56 +34,33 @@
       "steps": [
         {
           "type": "find",
-          "video": "media/q2/ask.mp4",
+          "who": "snowman",
+          "audio": "media/q2/ask.mp3",
           "scenes": [
-            {
-              "img": "media/q2/forest-v.jpg",
-              "x": 0.863,
-              "y": 0.282,
-              "r": 0.12
-            },
-            {
-              "img": "media/q2/firs-v.jpg",
-              "x": 0.455,
-              "y": 0.258,
-              "r": 0.1
-            },
-            {
-              "img": "media/q2/workshop-v.jpg",
-              "x": 0.847,
-              "y": 0.561,
-              "r": 0.1
-            }
+            { "img": "media/q2/forest-v.jpg", "x": 0.863, "y": 0.282, "r": 0.12 },
+            { "img": "media/q2/firs-v.jpg", "x": 0.455, "y": 0.258, "r": 0.1 },
+            { "img": "media/q2/workshop-v.jpg", "x": 0.847, "y": 0.561, "r": 0.1 }
           ],
-          "found": "media/q2/giggle.mp3",
-          "hero": "media/common/snowman.webp"
+          "found": "media/q2/giggle.mp3"
         },
-        {
-          "type": "video",
-          "video": "media/q2/done-talk.mp4"
-        }
+        { "type": "talk", "who": "snowman", "audio": "media/q2/done-talk.mp3" }
       ]
     },
     {
       "id": "q3",
       "name": "Загадка про ёлочку",
       "steps": [
-        {
-          "type": "video",
-          "video": "media/q3/ghost-intro-talk.mp4"
-        },
+        { "type": "talk", "who": "ghost", "audio": "media/q3/ghost-intro-talk.mp3" },
         {
           "type": "choice",
           "style": "icons",
-          "video": "media/q3/riddle-tree.mp4",
-          "options": [
-            "media/q3/palm.png",
-            "media/q3/cactus.png",
-            "media/q3/tree.png"
-          ],
+          "who": "ghost",
+          "audio": "media/q3/riddle-tree.mp3",
+          "options": ["media/q3/palm.png", "media/q3/cactus.png", "media/q3/tree.png"],
           "correct": 2,
           "wrong": "media/q3/wrong-ghost.mp3",
-          "right": "media/q3/right-v2.mp3"
+          "right": "media/q3/right-v2.mp3",
+          "highFive": "ghost"
         }
       ]
     },
@@ -107,19 +71,14 @@
         {
           "type": "choice",
           "style": "icons",
-          "video": "media/q4/riddle.mp4",
-          "options": [
-            "media/q4/gloves.png",
-            "media/q4/snowman.png",
-            "media/q4/sled.png"
-          ],
+          "who": "ghost",
+          "audio": "media/q4/riddle.mp3",
+          "options": ["media/q4/gloves.png", "media/q4/snowman.png", "media/q4/sled.png"],
           "correct": 1,
           "right": "media/q4/right-v2.mp3",
-          "rightVideo": {
-            "video": "media/q4/right-snowman.mp4",
-            "bg": null
-          },
-          "wrong": "media/q3/wrong-ghost.mp3"
+          "rightFull": true,
+          "wrong": "media/q3/wrong-ghost.mp3",
+          "highFive": "ghost"
         }
       ]
     },
@@ -130,15 +89,13 @@
         {
           "type": "choice",
           "style": "icons",
-          "video": "media/q5/riddle.mp4",
-          "options": [
-            "media/q5/star.png",
-            "media/q5/droplet.png",
-            "media/q5/snowflake.png"
-          ],
+          "who": "ghost",
+          "audio": "media/q5/riddle.mp3",
+          "options": ["media/q5/star.png", "media/q5/droplet.png", "media/q5/snowflake.png"],
           "correct": 2,
           "wrong": "media/q3/wrong-ghost.mp3",
-          "right": "media/q5/right-v2.mp3"
+          "right": "media/q5/right-v2.mp3",
+          "highFive": "ghost"
         }
       ]
     },
@@ -146,15 +103,14 @@
       "id": "q6",
       "name": "Найди предметы дома",
       "steps": [
-        {
-          "type": "video",
-          "video": "media/q6/ghost-smart.mp4"
-        },
+        { "type": "talk", "who": "ghost", "audio": "media/q6/ghost-smart.mp3" },
         {
           "type": "task",
-          "video": "media/q6/find-items.mp4",
+          "who": "ghost",
+          "audio": "media/q6/find-items.mp3",
           "note": "Ребёнок ищет дома 3 белых, 2 синих и 1 зелёный предмет. Нажмите, когда все шесть будут найдены.",
-          "right": "media/q6/right-v2.mp3"
+          "right": "media/q6/right-v2.mp3",
+          "rightWho": "snowman"
         }
       ]
     },
@@ -162,26 +118,21 @@
       "id": "q7",
       "name": "Метель и танец",
       "steps": [
-        {
-          "type": "video",
-          "video": "media/q7/blizzard.mp4"
-        },
+        { "type": "talk", "who": "snowman", "audio": "media/q7/blizzard.mp3" },
         {
           "type": "video",
           "wide": true,
-          "video": "media/q7/dance.mp4",
+          "video": "media/q7/dance-480.mp4",
           "pause": true,
           "ready": {
             "text": "Нажми, когда будешь готов танцевать!",
+            "who": "snowman",
             "img": "media/common/snowman.webp",
             "audio": null,
             "video": null
           }
         },
-        {
-          "type": "video",
-          "video": "media/q7/after-dance.mp4"
-        }
+        { "type": "talk", "who": "snowman", "audio": "media/q7/after-dance.mp3", "cheer": true }
       ]
     },
     {
@@ -190,7 +141,8 @@
       "steps": [
         {
           "type": "task",
-          "video": "media/q8/ice.mp4",
+          "who": "snowman",
+          "audio": "media/q8/ice.mp3",
           "note": "Ребёнок выкладывает дорожку из подушек и игрушек до соседней комнаты и проходит по ней. Нажмите, когда дойдёт.",
           "right": "media/q8/right-v2.mp3"
         }
@@ -200,28 +152,19 @@
       "id": "q9",
       "name": "Сквознячок извиняется",
       "steps": [
-        {
-          "type": "video",
-          "wide": true,
-          "video": "media/q9/sorry.mp4"
-        }
+        { "type": "talk", "who": "ghost", "audio": "media/q9/sorry.mp3" }
       ]
     },
     {
       "id": "q10",
       "name": "Открытка для Сквознячка",
       "steps": [
-        {
-          "type": "video",
-          "video": "media/q10/keys.mp4"
-        },
-        {
-          "type": "video",
-          "video": "media/q10/card.mp4"
-        },
+        { "type": "talk", "who": "santa", "audio": "media/q10/keys.mp3", "cheer": true },
+        { "type": "talk", "who": "santa", "audio": "media/q10/card.mp3" },
         {
           "type": "task",
-          "video": "media/q10/drawing-talk.mp4",
+          "who": "snowman",
+          "audio": "media/q10/drawing-talk.mp3",
           "img": "media/q10/drawing.jpg",
           "note": "Ребёнок рисует открытку для Сквознячка, её кладут на окошко. Нажмите, когда открытка готова."
         }
@@ -231,22 +174,15 @@
       "id": "q11",
       "name": "Кому подарок?",
       "steps": [
-        {
-          "type": "sticker",
-          "img": "media/common/santa.webp",
-          "audio": "media/q11/intro-v2.mp3"
-        },
+        { "type": "talk", "who": "santa", "audio": "media/q11/intro-v2.mp3" },
         {
           "type": "choice",
           "style": "icons",
           "prompt": "media/q11/gift-truck.jpg",
-          "options": [
-            "media/q11/oldwoman.png",
-            "media/q11/unicorn.png",
-            "media/q11/boy.png"
-          ],
+          "options": ["media/q11/oldwoman.png", "media/q11/unicorn.png", "media/q11/boy.png"],
           "correct": 2,
           "right": "media/q11/right-truck-v2.mp3",
+          "rightWho": "santa",
           "wrong": "media/q11/wrong-v2.mp3",
           "highFive": "santa"
         },
@@ -254,13 +190,10 @@
           "type": "choice",
           "style": "icons",
           "prompt": "media/q11/gift-honey.jpg",
-          "options": [
-            "media/q11/bear.png",
-            "media/q11/pig.png",
-            "media/q11/butterfly.png"
-          ],
+          "options": ["media/q11/bear.png", "media/q11/pig.png", "media/q11/butterfly.png"],
           "correct": 0,
           "right": "media/q11/right-honey-v2.mp3",
+          "rightWho": "santa",
           "wrong": "media/q11/wrong-v2.mp3",
           "highFive": "santa"
         },
@@ -268,13 +201,10 @@
           "type": "choice",
           "style": "icons",
           "prompt": "media/q11/gift-doll.jpg",
-          "options": [
-            "media/q11/oldman.png",
-            "media/q11/cow.png",
-            "media/q11/girl.png"
-          ],
+          "options": ["media/q11/oldman.png", "media/q11/cow.png", "media/q11/girl.png"],
           "correct": 2,
           "right": "media/q11/right-doll-v2.mp3",
+          "rightWho": "santa",
           "wrong": "media/q11/wrong-v2.mp3",
           "highFive": "santa"
         },
@@ -282,13 +212,10 @@
           "type": "choice",
           "style": "icons",
           "prompt": "media/q11/gift-carrot.jpg",
-          "options": [
-            "media/q11/fox.png",
-            "media/q11/rabbit.png",
-            "media/q11/cat.png"
-          ],
+          "options": ["media/q11/fox.png", "media/q11/rabbit.png", "media/q11/cat.png"],
           "correct": 1,
           "right": "media/q11/right-carrot-v2.mp3",
+          "rightWho": "santa",
           "wrong": "media/q11/wrong-v2.mp3",
           "highFive": "santa"
         }
@@ -298,11 +225,7 @@
       "id": "q12",
       "name": "Финал",
       "steps": [
-        {
-          "type": "video",
-          "wide": true,
-          "video": "media/q12/final.mp4"
-        }
+        { "type": "talk", "who": "santa", "audio": "media/q12/final.mp3", "cheer": true }
       ]
     }
   ],

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Новогоднее расследование</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="puppet.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
 <style>
@@ -136,10 +137,12 @@ body {
 @keyframes slap { 0% { transform: scale(1.25); } 100% { transform: scale(.9); } }
 .five-text { margin: 0; font-size: 1.35rem; font-weight: 900; text-align: center; text-wrap: balance; max-width: 22ch; text-shadow: 0 2px 8px rgba(0,0,0,.4); }
 
-/* full-screen talking character: video on a green screen, keyed out in a canvas, snow on top */
+/* live characters (puppet.js): full screen over the scene with snow on top, or inside a round */
 .screen.char { position: fixed; inset: 0; max-width: none; padding: 0; z-index: 1; }
-.char canvas { position: absolute; left: 50%; bottom: 0; translate: -50% 0; height: min(100%, 177.78vw); aspect-ratio: 9 / 16; animation: rise .45s cubic-bezier(.3,1.3,.5,1); }
-.char video { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+.char canvas { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 94%; animation: rise .45s cubic-bezier(.3,1.3,.5,1); }
+.round canvas.pup { width: 100%; height: 100%; display: block; background: radial-gradient(circle at 50% 38%, #f4f9ff 0 30%, #bcd7f2 75%); }
+.hero-pup { width: min(70vw, 300px); height: min(42vh, 380px); display: block; }
+.five .hero-pup { height: min(34vh, 300px); }
 .stage.char-on { background-size: cover; background-position: center; }
 .stage.char-on #snow { z-index: 2; }
 @keyframes rise { from { transform: translateY(12%); opacity: 0 } to { transform: none; opacity: 1 } }
@@ -175,7 +178,7 @@ body {
   </section>
 
   <section class="screen ready" id="s-ready" hidden>
-    <img class="hero" id="ready-hero" alt="">
+    <img class="hero" id="ready-hero" alt=""><canvas class="hero-pup" id="ready-pup" hidden></canvas>
     <button class="round" id="ready-round" hidden aria-label="Видео"><video id="ready-video" playsinline preload="auto"></video></button>
     <button class="go-big" id="ready-go" aria-label="Я готов">▶</button>
     <p class="five-text" id="ready-text"></p>
@@ -184,7 +187,7 @@ body {
   <section class="screen choice" id="s-choice" hidden>
     <div class="prompt" id="c-prompt" hidden><img id="c-prompt-img" alt="Подарок"></div>
     <button class="round" id="c-round" aria-label="Послушать вопрос ещё раз">
-      <video id="c-video" playsinline preload="auto"></video>
+      <video id="c-video" playsinline preload="auto"></video><canvas class="pup" hidden></canvas>
       <span class="replay" aria-hidden="true">🔊</span>
     </button>
     <div class="cards" id="cards"></div>
@@ -192,7 +195,7 @@ body {
 
   <section class="screen task" id="s-task" hidden>
     <button class="round" id="t-round" aria-label="Послушать задание ещё раз">
-      <video id="t-video" playsinline preload="auto"></video>
+      <video id="t-video" playsinline preload="auto"></video><canvas class="pup" hidden></canvas>
       <span class="replay" aria-hidden="true">🔊</span>
     </button>
     <div class="art" id="t-art" hidden><img id="t-img" alt=""></div>
@@ -205,7 +208,7 @@ body {
 
   <section class="screen find" id="s-find" hidden>
     <button class="round" id="f-round" aria-label="Послушать задание ещё раз">
-      <video id="f-video" playsinline preload="auto"></video>
+      <video id="f-video" playsinline preload="auto"></video><canvas class="pup" hidden></canvas>
       <span class="replay" aria-hidden="true">🔊</span>
     </button>
     <div class="dots" id="f-dots" aria-hidden="true"></div>
@@ -215,15 +218,14 @@ body {
   </section>
 
   <section class="screen five" id="s-five" hidden>
-    <img class="hero" id="five-hero" alt="">
+    <img class="hero" id="five-hero" alt=""><canvas class="hero-pup" id="five-pup" hidden></canvas>
     <button class="round" id="five-round" hidden aria-label="Видео"><video id="five-video" playsinline preload="auto"></video></button>
     <button class="palm" id="five-palm" aria-label="Дай пять">🖐️</button>
     <p class="five-text" id="five-text"></p>
   </section>
 
   <section class="screen char" id="s-char" hidden>
-    <canvas id="char-canvas" width="720" height="1280"></canvas>
-    <video id="char-video" playsinline preload="auto"></video>
+    <canvas id="char-canvas" aria-label="Персонаж говорит"></canvas>
   </section>
 
   <section class="screen" id="s-end" hidden>
@@ -255,8 +257,9 @@ const show = id => {
   SCREENS.forEach(s => $(s).hidden = s !== id);
   if (id !== "s-char") { const st = document.querySelector(".stage"); st.classList.remove("char-on"); st.style.backgroundImage = ""; }
 };
-const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video"), vTask = $("t-video"), vFive = $("five-video"), vReady = $("ready-video"), vChar = $("char-video");
-const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask, vFive, vReady, vChar];
+const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video"), vTask = $("t-video"), vFive = $("five-video"), vReady = $("ready-video");
+const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask, vFive, vReady];
+const VOICES = [aMain, aFx];
 const haptic = (kind) => { try { tg && tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
 
 
@@ -313,8 +316,10 @@ function unlockMedia() {
 
 // ---------- engine ----------
 async function boot() {
+  const rigs = Puppet.load().catch(() => {});
   QUIZ = await fetch("quiz.json", { cache: "no-cache" }).then(r => r.json());
   $("start-title").textContent = QUIZ.title;
+  $("go").disabled = true; await rigs; $("go").disabled = false;
   QUIZ.questions.forEach((q, qi) => q.steps.forEach((s, si) => flat.push({ ...s, qi, si })));
   const saved = parseInt(await store.get("progress"), 10);
   if (saved > 0 && saved < flat.length) {
@@ -325,6 +330,46 @@ async function boot() {
   } else {
     $("start-eyebrow").textContent = `Для родителя · ${QUIZ.questions.length} ${plural(QUIZ.questions.length)}`;
   }
+  prefetch(flat[pos]);
+}
+// ---------- preload: while one step plays, the next one's files are fetched (and voices analysed) ----------
+const warmed = new Set();
+function warm(src, kind) {
+  if (!src || warmed.has(src)) return; warmed.add(src);
+  if (kind === "img") { const i = new Image(); i.src = src; }
+  else if (kind === "voice") Puppet.lips(src);
+  else fetch(src).catch(() => {});
+}
+function prefetch(s) {
+  if (!s) return;
+  [s.audio, s.right, s.wrong, s.found, s.miss].forEach(a => warm(a, "voice"));
+  [s.img, s.prompt, ...(s.options || []), ...((s.scenes || []).map(x => x.img))].forEach(i => warm(i, "img"));
+  if (s.ready && typeof s.ready === "object") warm(s.ready.audio, "voice");
+  // the only remaining film (the dance): let the player buffer it in advance
+  if (s.type === "video" && s.video && vSolo.paused && !vSolo.src.endsWith(encodeURI(s.video))) { vSolo.preload = "auto"; vSolo.src = s.video; vSolo.load(); }
+}
+// a talking character inside a round (question / task / search): live puppet if the step names "who", else the old video
+function roundTalk(round, video, s) {
+  const cv = round.querySelector("canvas.pup");
+  if (s.who) {
+    video.hidden = true; cv.hidden = false;
+    Puppet.attach(cv, s.who, { crop: "portrait", audio: VOICES });
+    return playUntilEnd(aMain, s.audio, 3000);
+  }
+  video.hidden = false; cv.hidden = true; Puppet.detach(cv);
+  return playUntilEnd(video, s.video, 2500);
+}
+function roundReplay(video, s) { stopAll(); if (s.who) play(aMain, s.audio); else play(video); }
+// full screen character over the scene, snow on top
+async function sayFull(s, who, audio, cheer) {
+  show("s-char");
+  document.querySelector(".stage").classList.add("char-on");
+  const cv = $("char-canvas");
+  cv.style.animation = "none"; void cv.offsetWidth; cv.style.animation = "";
+  Puppet.attach(cv, who, { crop: "full", audio: VOICES, cheer });
+  const mine = await playUntilEnd(aMain, audio, 4000);
+  if (mine && flat[pos] === s) await sleep(350);
+  return mine && flat[pos] === s;
 }
 function plural(n) { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? "вопрос" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "вопроса" : "вопросов"; }
 
@@ -344,10 +389,17 @@ function run() {
   // save at the start of each question so "Продолжить" resumes there
   const step = flat[pos];
   if (step.si === 0) store.set("progress", pos);
-  ({ sticker: runSticker, video: runVideo, choice: runChoice, task: runTask, find: runFind })[step.type](step);
+  ({ talk: runTalk, sticker: runSticker, video: runVideo, choice: runChoice, task: runTask, find: runFind })[step.type](step);
+  prefetch(flat[pos + 1]);
+}
+
+// a character speaks full screen: {"type": "talk", "who": "ghost", "audio": "...mp3", "cheer": true}
+async function runTalk(s) {
+  if (await sayFull(s, s.who, s.audio, s.cheer)) next();
 }
 
 async function runSticker(s) {
+  if (s.who) return runTalk(s);
   show("s-sticker");
   const img = $("sticker-img"); img.src = s.img; img.classList.add("talking");
   const mine = await playUntilEnd(aMain, s.audio);
@@ -393,12 +445,15 @@ async function waitReady(s) {
   const text = c.text || def.text || "Нажми, когда будешь готов!";
   const img = c.img || def.img || "media/common/snowman.webp";
   show("s-ready");
-  const hero = $("ready-hero"), round = $("ready-round"), go = $("ready-go");
+  const hero = $("ready-hero"), round = $("ready-round"), go = $("ready-go"), pup = $("ready-pup");
+  const who = c.who || def.who || (Puppet.rigs ? "snowman" : null);
   $("ready-text").textContent = text;
-  hero.hidden = !!c.video; hero.src = img;
+  hero.hidden = !!c.video || !!who; hero.src = img;
+  pup.hidden = !who || !!c.video; if (who && !c.video) Puppet.attach(pup, who, { crop: "full", audio: VOICES });
   round.hidden = !c.video;
   readyTap = null;
   if (c.video) playUntilEnd(vReady, c.video, 3000);
+  else if (c.audio && who) playUntilEnd(aMain, c.audio);
   else if (c.audio) { hero.classList.add("talking"); playUntilEnd(aMain, c.audio).then(() => hero.classList.remove("talking")); }
   await new Promise(res => { readyTap = res; });
   readyTap = null; hero.classList.remove("talking");
@@ -414,9 +469,9 @@ async function runTask(s) {
   const round = $("t-round"), art = $("t-art"), panel = $("t-panel");
   art.hidden = true; panel.hidden = true;
   $("t-note").textContent = s.note || "Нажмите, когда ребёнок выполнит задание.";
-  if (s.video) {
+  if (s.video || s.who) {
     round.hidden = false; round.classList.remove("small");
-    if (!(await playUntilEnd(vTask, s.video, 2500)) || flat[pos] !== s) return;
+    if (!(await roundTalk(round, vTask, s)) || flat[pos] !== s) return;
     round.classList.add("small");
   } else round.hidden = true;
   if (s.img) { $("t-img").src = s.img; art.hidden = false; }
@@ -424,17 +479,21 @@ async function runTask(s) {
 }
 $("t-round").onclick = () => {
   if (!$("t-round").classList.contains("small")) return;
-  stopAll(); play(vTask);
+  roundReplay(vTask, flat[pos]);
 };
 $("t-done").onclick = async () => {
   const s = flat[pos];
   if (!s || s.type !== "task") return;
   stopAll(); haptic("success"); burst();
   if (s.right) {
-    show("s-sticker");
-    const img = $("sticker-img"); img.src = s.hero || "media/common/snowman.webp"; img.classList.add("talking");
-    const mine = await playUntilEnd(aMain, s.right);
-    img.classList.remove("talking");
+    let mine;
+    if (s.who || s.rightWho) mine = await sayFull(s, s.rightWho || s.who, s.right, true);
+    else {
+      show("s-sticker");
+      const img = $("sticker-img"); img.src = s.hero || "media/common/snowman.webp"; img.classList.add("talking");
+      mine = await playUntilEnd(aMain, s.right);
+      img.classList.remove("talking");
+    }
     if (!mine) return;
     if (!(await highFive(s))) return;
   }
@@ -455,10 +514,10 @@ async function runChoice(s) {
     b.innerHTML = `<img src="${src}" alt="">`;
     cards.appendChild(b);
   });
-  if (s.video) {
+  if (s.video || s.who) {
     round.hidden = false; round.classList.remove("small");
     cards.hidden = true;
-    if (!(await playUntilEnd(vChoice, s.video, 2500)) || flat[pos] !== s) return;
+    if (!(await roundTalk(round, vChoice, s)) || flat[pos] !== s) return;
     round.classList.add("small");
   } else round.hidden = true;
   cards.hidden = false;
@@ -466,7 +525,7 @@ async function runChoice(s) {
 }
 $("c-round").onclick = () => {
   if (solved || !$("c-round").classList.contains("small")) return;
-  stopAll(); play(vChoice);
+  roundReplay(vChoice, flat[pos]);
 };
 $("cards").addEventListener("click", async e => {
   const card = e.target.closest(".card"), s = flat[pos];
@@ -477,10 +536,12 @@ $("cards").addEventListener("click", async e => {
     card.classList.add("right"); $("cards").classList.add("solved");
     burst();
     let mine;
-    if (s.rightVideo) { await sleep(700); mine = flat[pos] === s && await playChar(s.rightVideo); }
-    else if (s.right) mine = await playUntilEnd(aFx, s.right, 6000);
+    const speaker = s.rightWho || s.who;
+    // praise: full screen when asked ("rightFull") or when someone else speaks it; otherwise the character in the round
+    if (s.right && speaker && (s.rightFull || speaker !== s.who)) { await sleep(600); mine = flat[pos] === s && await sayFull(s, speaker, s.right, true); }
+    else if (s.right) { if (s.who) Puppet.cheer($("c-round").querySelector("canvas.pup")); mine = await playUntilEnd(aFx, s.right, 6000); }
     else { chime(); mine = (await sleep(1800), flat[pos] === s); }
-    if (mine && (s.right || s.rightVideo)) mine = await highFive(s);
+    if (mine && s.right) mine = await highFive(s);
     if (mine) next();
   } else {
     mistakes++; haptic("error");
@@ -488,67 +549,6 @@ $("cards").addEventListener("click", async e => {
     play(aFx, s.wrong);
   }
 });
-
-// ---------- full-screen character clip on a green screen ----------
-// step "rightVideo": "file.mp4" or {video, bg}: the clip is shown full screen over the scene,
-// the green background is removed live (WebGL, 2D canvas as a fallback), falling snow stays on top.
-const charCv = $("char-canvas");
-let charGL = null, char2D = null, charLoop = 0;
-function charInit() {
-  if (charGL || char2D) return;
-  try {
-    const gl = charCv.getContext("webgl", { premultipliedAlpha: true, alpha: true });
-    const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
-    const p = gl.createProgram();
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}"));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec2 v;uniform sampler2D t;void main(){vec4 c=texture2D(t,v);float m=max(c.r,c.b);float d=c.g-m;float a=1.-smoothstep(.1,.36,d);vec3 o=vec3(c.r,min(c.g,m+.03),c.b);gl_FragColor=vec4(o*a,a);}"));
-    gl.bindAttribLocation(p, 0, "a"); gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("gl");
-    gl.useProgram(p);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    charGL = gl;
-  } catch (e) { charGL = null; char2D = charCv.getContext("2d", { willReadFrequently: true }); }
-}
-function charDraw() {
-  if (vChar.readyState < 2) return;
-  const w = vChar.videoWidth, h = vChar.videoHeight;
-  if (w && (charCv.width !== w || charCv.height !== h)) { charCv.width = w; charCv.height = h; }
-  if (charGL) {
-    const gl = charGL;
-    gl.viewport(0, 0, charCv.width, charCv.height);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vChar);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  } else if (char2D) {
-    char2D.drawImage(vChar, 0, 0, charCv.width, charCv.height);
-    const img = char2D.getImageData(0, 0, charCv.width, charCv.height), d = img.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const m = Math.max(d[i], d[i + 2]), k = d[i + 1] - m;
-      if (k > 25) { const a = Math.max(0, 1 - (k - 25) / 67); d[i + 3] = 255 * a; d[i + 1] = Math.min(d[i + 1], m + 8); }
-    }
-    char2D.putImageData(img, 0, 0);
-  }
-}
-async function playChar(c) {
-  if (typeof c === "string") c = { video: c };
-  const s = flat[pos];
-  charInit(); show("s-char");
-  const st = document.querySelector(".stage");
-  st.classList.add("char-on"); st.style.backgroundImage = c.bg ? `url("${c.bg}")` : "";
-  if (charGL) charGL.clear(charGL.COLOR_BUFFER_BIT); else if (char2D) char2D.clearRect(0, 0, charCv.width, charCv.height);
-  const loop = ++charLoop;
-  const frame = () => { if (loop !== charLoop || $("s-char").hidden) return; charDraw(); requestAnimationFrame(frame); };
-  requestAnimationFrame(frame);
-  const mine = await playUntilEnd(vChar, c.video, 4000);
-  charDraw(); charLoop++;
-  if (mine && flat[pos] === s) await sleep(300);
-  return mine && flat[pos] === s;
-}
 
 // ---------- «Дай пять» after praise ----------
 // quiz.json: "highFive" = defaults (text, clap, character presets);
@@ -569,10 +569,13 @@ async function highFive(s) {
   const hero = $("five-hero"), round = $("five-round"), palm = $("five-palm");
   palm.className = "palm"; fiveTap = null;
   $("five-text").textContent = c.text || "";
-  hero.hidden = !!c.video || !c.img; if (c.img) hero.src = c.img;
+  const pup = $("five-pup"), live = c.who && !c.video && Puppet.rigs;
+  hero.hidden = !!c.video || !c.img || live; if (c.img) hero.src = c.img;
+  pup.hidden = !live; if (live) Puppet.attach(pup, c.who, { crop: "full", audio: VOICES, cheer: true });
   round.hidden = !c.video;
   // the character says the phrase (video or voice), then the palm wakes up; no recording yet: palm is ready at once
   if (c.video) { if (!(await playUntilEnd(vFive, c.video, 3000))) return false; }
+  else if (c.audio && live) { if (!(await playUntilEnd(aMain, c.audio))) return false; }
   else if (c.audio) {
     hero.classList.add("talking");
     const mine = await playUntilEnd(aMain, c.audio);
@@ -632,9 +635,9 @@ async function runFind(s) {
   const round = $("f-round"), wrap = $("f-wrap");
   $("f-dots").innerHTML = s.scenes.map(() => "<span>❄️</span>").join("");
   wrap.hidden = true; $("f-dots").hidden = true;
-  if (s.video) {
+  if (s.video || s.who) {
     round.hidden = false; round.classList.remove("small");
-    if (!(await playUntilEnd(vFind, s.video, 2500)) || flat[pos] !== s) return;
+    if (!(await roundTalk(round, vFind, s)) || flat[pos] !== s) return;
     round.classList.add("small");
   } else round.hidden = true;
   wrap.hidden = false; $("f-dots").hidden = false;
@@ -658,7 +661,7 @@ function ring(cls, d, sc) {
 }
 $("f-round").onclick = () => {
   if (!fState || !$("f-round").classList.contains("small")) return;
-  stopAll(); play(vFind);
+  roundReplay(vFind, fState.s);
 };
 $("f-scene").addEventListener("pointerdown", async e => {
   if (!fState || fState.busy) return;
@@ -678,7 +681,10 @@ $("f-scene").addEventListener("pointerdown", async e => {
     } else {
       // all found: Снеговичок comments, then next step
       const st = fState.s; fState = null;
-      if (st.done) {
+      if (st.done && (st.doneWho || st.who)) {
+        if (!(await sayFull(st, st.doneWho || st.who, st.done, true))) return;
+        if (!(await highFive(st))) return;
+      } else if (st.done) {
         show("s-sticker");
         const img = $("sticker-img"); img.src = st.hero || "media/common/snowman.webp"; img.classList.add("talking");
         const mine = await playUntilEnd(aMain, st.done);
