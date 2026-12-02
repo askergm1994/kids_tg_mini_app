@@ -172,10 +172,18 @@ async function ghost() {
   const QR = [[700, 600], [890, 600], [890, 860], [715, 860], [632, 700], [655, 690], [680, 665]];
   const wL = p => { const x = p % W, y = (p / W) | 0; if (y < 600 || y > 845 || x > 270) return 0; return inPoly(QL, x, y) ? smooth(-6, 6, side(LA, LB, x, y)) : 0; };
   const wR = p => { const x = p % W, y = (p / W) | 0; if (y < 600 || y > 860 || x < 630) return 0; return inPoly(QR, x, y) ? smooth(-6, 6, side(RA, RB, x, y)) : 0; };
+  // one whole image; the arms bend through a deformed mesh (bones with soft weights), no cuts
+  void wL; void wR;
   const parts = [
-    { ...(await part(dir, 'body', KB, p => 1 - Math.max(wL(p), wR(p)) * .999 + (wL(p) + wR(p) > 0 && wL(p) + wR(p) < 1 ? 0 : 0))), pivot: [450, 1000], face: true, wave: true },
-    { ...(await part(dir, 'armL', K, wL)), pivot: [225, 748] },
-    { ...(await part(dir, 'armR', K, wR)), pivot: [690, 752] }
+    { ...(await part(dir, 'full', KB, () => 1)), pivot: [450, 1000], face: true,
+      mesh: { cell: 22, noodle: 12, follow: 6, trail: true, smoke: { cell: 240 }, wave: { y0: 650, y1: 1350, amp: 16, base: 3 },
+        bones: [
+          { id: 'armL', pivot: [262, 722], line: [LA, LB], feather: [-25, 25], x: [215, 275, -1], cut: [[168, 560], [236, 714], 8], hand: [140, 700], r: [170, 240] },
+          { id: 'armR', pivot: [640, 722], line: [RA, RB], feather: [-25, 25], x: [625, 685, 1], cuts: [[[640, 720], [704, 560], 8], [[800, 800], [690, 830], 8]], hand: [760, 700], r: [170, 240] },
+              { id: 'crest', pivot: [600, 420], len: 200, hand: [760, 330], r: [60, 200] },
+              { id: 'wispR', pivot: [700, 890], len: 90, cuts: [[[690, 830], [800, 800], 8]], hand: [765, 850], r: [40, 120] },
+              { id: 'tail', pivot: [620, 1090], len: 320, cuts: [[[300, 1160], [640, 1070], 12]], hand: [480, 1290], r: [100, 300] }
+        ] } }
   ];
   return {
     name: 'ghost', motion: 'ghost', w: W, h: H, base: [450, 1000], portrait: [200, 300, 520, 560],

@@ -17,7 +17,192 @@ const Puppet = (() => {
     await Promise.all(Object.values(RIGS).flatMap(rig => rig.parts.map(p => new Promise(res => {
       const im = new Image(); im.onload = im.onerror = res; im.src = p.src; p.img = im;
       if (p.face) { p.cv = document.createElement("canvas"); p.cv.width = p.w; p.cv.height = p.h; }
+      if (p.mesh) buildMesh(p);
     }))));
+  }
+
+  // ---------- soft mesh: the whole picture on a grid, bones bend it smoothly (no cut pieces) ----------
+  function buildMesh(p) {
+    const M = p.mesh, c = M.cell, nx = Math.ceil(p.w / c) + 1, ny = Math.ceil(p.h / c) + 1;
+    const rest = new Float32Array(nx * ny * 2), uv = new Float32Array(nx * ny * 2), W = M.bones.map(() => new Float32Array(nx * ny)), U = M.bones.map(() => new Float32Array(nx * ny));
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i, x = p.x + Math.min(p.w, i * c), y = p.y + Math.min(p.h, j * c);
+      rest[2 * k] = x; rest[2 * k + 1] = y; uv[2 * k] = (x - p.x) / p.w; uv[2 * k + 1] = (y - p.y) / p.h;
+      M.bones.forEach((b, bi) => {
+        let wl = 1; if (b.line) { const [[ax, ay], [bx, by]] = b.line; wl = smooth(b.feather[0], b.feather[1], ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / Math.hypot(bx - ax, by - ay)); }
+        const wx = !b.x ? 1 : b.x[2] < 0 ? 1 - smooth(b.x[0], b.x[1], x) : smooth(b.x[0], b.x[1], x);
+        const d = Math.hypot(x - b.hand[0], y - b.hand[1]);
+        // cut: a second line that keeps the bone away from the head above the arm
+        let wc = 1; for (const [[cx, cy], [dx, dy], cf] of (b.cuts || (b.cut ? [b.cut] : []))) wc *= smooth(-cf, cf, ((dx - cx) * (y - cy) - (dy - cy) * (x - cx)) / Math.hypot(dx - cx, dy - cy));
+        W[bi][k] = wl * wx * wc * (1 - smooth(b.r[0], b.r[1], d));
+        U[bi][k] = clamp(Math.hypot(x - b.pivot[0], y - b.pivot[1]) / (b.len || 230));
+      });
+    }
+    // arm triangles go last, so a moving arm is always drawn over the body and head
+    const idx = [], top = [], wt = k => Math.max(...W.map(w => w[k]));
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, d = a + nx, e = d + 1; (Math.max(wt(a), wt(b), wt(d), wt(e)) > .5 ? top : idx).push(a, b, d, b, e, d); }
+    const topAt = idx.length; idx.push(...top);
+    p.grid = { nx, ny, rest, uv, W, U, top: topAt, idx: new Uint16Array(idx), pos: new Float32Array(nx * ny * 2), buf: null };
+  }
+  let G = null;
+  function glInit() {
+    if (G !== null) return G;
+    try {
+      const cv = document.createElement("canvas"), gl = cv.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: true });
+      if (!gl) throw 0;
+      const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p;attribute vec2 t;uniform vec2 r;varying vec2 v;void main(){v=t;gl_Position=vec4(p.x/r.x*2.-1.,1.-p.y/r.y*2.,0.,1.);}"));
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec2 v;uniform sampler2D s;uniform float a;void main(){gl_FragColor=texture2D(s,v)*a;}"));
+      gl.bindAttribLocation(pr, 0, "p"); gl.bindAttribLocation(pr, 1, "t"); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw 0;
+      gl.useProgram(pr);
+      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      G = { cv, gl, r: gl.getUniformLocation(pr, "r"), a: gl.getUniformLocation(pr, "a"), pb: gl.createBuffer(), tb: gl.createBuffer(), ib: gl.createBuffer(), cur: null };
+    } catch (e) { G = false; }
+    return G;
+  }
+  // Arms bend like noodles: each bone is a chain of segments, every segment follows the one before
+  // with a delay, so the tip lags behind the shoulder and the arm curves. A soft wave runs along it.
+  const SEG = 6;
+  function chainStep(v, M, P, dt, now) {
+    v.chain = v.chain || M.bones.map(b => new Array(SEG).fill((P.parts[b.id] && P.parts[b.id].rot) || 0));
+    const k0 = 1 - Math.exp(-dt * 16), k1 = 1 - Math.exp(-dt * (M.follow || 9));
+    M.bones.forEach((b, bi) => {
+      const s = v.chain[bi], tgt = (P.parts[b.id] && P.parts[b.id].rot) || 0;
+      s[0] += (tgt - s[0]) * k0;
+      for (let i = 1; i < SEG; i++) s[i] += (s[i - 1] - s[i]) * k1;
+    });
+    v.hist = v.hist || []; v.hist.push(v.chain.map(s => s.slice())); if (v.hist.length > 10) v.hist.shift();
+  }
+  function meshPos(m, M, chains, P, now, seed, T, out) {
+    const n = m.nx * m.ny, wv = M.wave, nd = deg(M.noodle || 0);
+    for (let k = 0; k < n; k++) {
+      let x = m.rest[2 * k], y = m.rest[2 * k + 1];
+      for (let bi = 0; bi < chains.length; bi++) {
+        const w = m.W[bi][k]; if (!w) continue;
+        const u = m.U[bi][k], s = chains[bi], f = u * (SEG - 1), i = Math.min(SEG - 2, Math.floor(f));
+        let a = mix(s[i], s[i + 1], f - i) + nd * u * Math.sin(now * 3.1 - u * 3.6 + bi * 2.1 + seed);
+        a *= w; if (!a) continue;
+        const [px, py] = M.bones[bi].pivot, cs = Math.cos(a), sn = Math.sin(a), dx = x - px, dy = y - py;
+        x = px + dx * cs - dy * sn; y = py + dx * sn + dy * cs;
+      }
+      if (wv && P.wave) x += (wv.base + wv.amp * smooth(wv.y0, wv.y1, m.rest[2 * k + 1])) * Math.sin(now * 2.4 - m.rest[2 * k + 1] * .011 + seed);
+      out[2 * k] = T.a * x + T.c * y + T.e; out[2 * k + 1] = T.b * x + T.d * y + T.f;
+    }
+  }
+  // ---------- ghost smoke: swirling, grainy smoke around the silhouette (a noise shader, no video) ----------
+  // The ghost's own shape, blurred, says where smoke may be; layered noise, warped and rising
+  // over time, gives it curls and thin filaments. One layer behind the ghost, a thin one over its edges.
+  let SM = null;
+  function smokeInit() {
+    if (SM !== null) return SM;
+    try {
+      const cv = document.createElement("canvas"), gl = cv.getContext("webgl", { premultipliedAlpha: true, alpha: true });
+      if (!gl) throw 0;
+      const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}"));
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float;varying vec2 v;uniform sampler2D m;uniform float t,front,k;uniform vec2 asp;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
+void main(){
+  vec2 p=v*asp*k;
+  vec2 q=vec2(fb(p+vec2(0.,t*.35)),fb(p+vec2(5.2,1.3)+vec2(t*.12,t*.28)));
+  float d=fb(p*1.6+2.6*q+vec2(0.,t*.55));
+  float mk=max(texture2D(m,v+vec2(0.,.04)).a,texture2D(m,v).a*.85);
+  float body=smoothstep(.26,.9,d+.55*mk-.2);
+  float fil=1.-smoothstep(.0,.1,abs(d-.55));
+  float a=(body*.7+fil*.35*smoothstep(.1,.6,body))*smoothstep(.04,.42,mk);
+  if(front>.5){a*=smoothstep(.25,.5,mk)*(1.-smoothstep(.55,.85,mk))*.7;}
+  a=min(a,.78);
+  gl_FragColor=vec4(vec3(.88,.94,1.)*a,a);
+}`));
+      gl.bindAttribLocation(pr, 0, "p"); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw 0;
+      gl.useProgram(pr);
+      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      const u = s => gl.getUniformLocation(pr, s);
+      SM = { cv, gl, t: u("t"), front: u("front"), k: u("k"), asp: u("asp") };
+    } catch (e) { SM = false; }
+    return SM;
+  }
+  // blurred silhouette of the drawn ghost, at a quarter of the size
+  let maskCv = null;
+  function smokeMask(src, cw, ch, sc) {
+    const bw = Math.max(8, Math.round(cw / 4)), bh = Math.max(8, Math.round(ch / 4));
+    if (!maskCv) {
+      maskCv = [document.createElement("canvas"), document.createElement("canvas")];
+      const t = maskCv[0].getContext("2d"); t.filter = "blur(2px)"; maskCv.f = t.filter === "blur(2px)";
+    }
+    const [B, S] = maskCv;
+    if (B.width !== bw || B.height !== bh) { B.width = bw; B.height = bh; S.width = Math.max(4, bw >> 3); S.height = Math.max(4, bh >> 3); }
+    const b = B.getContext("2d"); b.clearRect(0, 0, bw, bh);
+    if (maskCv.f) { b.filter = `blur(${Math.max(3, 15 * sc)}px)`; b.drawImage(src, 0, 0, bw, bh); b.filter = "none"; }
+    else { const s2 = S.getContext("2d"); s2.clearRect(0, 0, S.width, S.height); s2.drawImage(src, 0, 0, S.width, S.height); b.drawImage(S, 0, 0, bw, bh); }
+    return B;
+  }
+  // renders one smoke layer at half size and paints it over ctx (identity transform)
+  function smokeLayer(ctx, mask, cw, ch, now, front, scale) {
+    const s = smokeInit(); if (!s) return;
+    const gl = s.gl, w = Math.max(8, cw >> 1), h = Math.max(8, ch >> 1);
+    if (s.cv.width !== w || s.cv.height !== h) { s.cv.width = w; s.cv.height = h; }
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (!front) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mask);
+    gl.uniform1f(s.t, now % 1000); gl.uniform1f(s.front, front ? 1 : 0);
+    gl.uniform1f(s.k, scale); gl.uniform2f(s.asp, cw / ch, 1);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    ctx.drawImage(s.cv, 0, 0, cw, ch);
+  }
+  // draws the deformed picture with the current 2D transform of ctx; returns false if WebGL is missing
+  function drawMesh(ctx, p, img, P, now, v) {
+    const g = glInit(); if (!g) return false;
+    const gl = g.gl, m = p.grid, M = p.mesh, T = ctx.getTransform(), cw = ctx.canvas.width, ch = ctx.canvas.height, dt = v.dt || 0;
+    if (g.cv.width !== cw || g.cv.height !== ch) { g.cv.width = cw; g.cv.height = ch; }
+    chainStep(v, M, P, dt, now);
+    gl.viewport(0, 0, cw, ch); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(g.r, cw, ch);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.tb); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ib); if (g.cur !== m) { gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW); g.cur = m; }
+    const pass = (chains, alpha, from) => {
+      meshPos(m, M, chains, P, now, v.seed, T, m.pos);
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.pb); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.uniform1f(g.a, alpha);
+      gl.drawElements(gl.TRIANGLES, m.idx.length - from, gl.UNSIGNED_SHORT, from * 2);
+    };
+    // motion trail: older arm poses, fainter, only when the arm actually moves
+    if (M.trail && v.hist.length > 6) {
+      const cur = v.chain;
+      for (const [back, base] of [[6, .22], [3, .32]]) {
+        const old = v.hist[v.hist.length - 1 - back];
+        let mv = 0; old.forEach((s, bi) => { mv = Math.max(mv, Math.abs(s[SEG - 1] - cur[bi][SEG - 1])); });
+        const al = base * smooth(.01, .08, mv);
+        if (al > .01) pass(old, al, m.top);
+      }
+    }
+    pass(v.chain, 1, 0);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (M.smoke) {
+      const sc = Math.hypot(T.a, T.b), mask = smokeMask(g.cv, cw, ch, sc), k = ch / ((M.smoke.cell || 240) * sc);
+      smokeLayer(ctx, mask, cw, ch, now + v.seed * 10, false, k);
+      ctx.drawImage(g.cv, 0, 0);
+      smokeLayer(ctx, mask, cw, ch, now + v.seed * 10, true, k);
+    } else ctx.drawImage(g.cv, 0, 0);
+    ctx.restore();
+    return true;
   }
 
   // ---------- voice analysis: mouth opening and shape, 30 values per second ----------
@@ -164,9 +349,14 @@ const Puppet = (() => {
     } else if (v.rig.motion === "ghost") {
       P.dy = 12 * Math.sin(t * 1.6) + cheerJump(c) * .8 - 4 * lvl; P.rot = deg(2.5 * Math.sin(t * 1.1) + 1.5 * lvl * Math.sin(t * 5));
       const sq = cheerSq(c) + .015 * lvl * Math.sin(t * 8); P.sx = 1 - sq * .8; P.sy = 1 + sq;
-      const up = cheerArm(c) * 35, wig = cheerWig(c) * 10 * Math.sin(t * 18);
-      P.parts.armL = { rot: deg(up + wig + 6 * Math.sin(t * 2.1) + 14 * lvl * Math.sin(t * 5.3)) };
-      P.parts.armR = { rot: -deg(up + wig + 6 * Math.sin(t * 1.9 + 1) + 14 * lvl * Math.sin(t * 4.7 + 1)) };
+      // soft arms: slow idle swing, rise while speaking, big lift on praise
+      const up = cheerArm(c) * 40, wig = cheerWig(c) * 8 * Math.sin(t * 9);
+      P.parts.armL = { rot: deg(up + wig + 4 + 9 * Math.sin(t * 1.3 + s) + lvl * (11 + 10 * Math.sin(t * 2.3))) };
+      P.parts.armR = { rot: -deg(up + wig + 4 + 9 * Math.sin(t * 1.1 + s + 1.7) + lvl * (11 + 10 * Math.sin(t * 2.0 + 1))) };
+      // tail, crest and the side wisp sway on their own, so the whole ghost keeps flowing
+      P.parts.crest = { rot: deg(9 * Math.sin(t * 1.7 + s) + 5 * lvl * Math.sin(t * 4.2) - 8 * cheerWig(c) * Math.sin(t * 7)) };
+      P.parts.tail = { rot: deg(11 * Math.sin(t * 1.25 + s + 1) + 6 * lvl * Math.sin(t * 3.1)) };
+      P.parts.wispR = { rot: deg(16 * Math.sin(t * 2.1 + s + 2)) };
       P.wave = 1; P.low = .1 + .25 * ch * cheerWig(c);
     } else {
       P.rot = deg(.8 * Math.sin(t * 1.3) + .6 * lvl * Math.sin(t * 3.9)); P.sy = 1 + .006 * Math.sin(t * 2.2) + cheerSq(c) * .5; P.sx = 1 - cheerSq(c) * .3;
@@ -208,6 +398,14 @@ const Puppet = (() => {
     }
     v.lvl = mix(v.lvl, level, level > v.lvl ? .2 : .08);
     const P = pose(v, now, v.lvl);
+    // inertia: every joint follows its target like a spring, so gestures start and stop softly
+    const dt = Math.min(.1, now - (v.last || now)); v.last = now; v.dt = dt; v.sm = v.sm || {};
+    const kk = 1 - Math.exp(-dt * 7);
+    for (const id in P.parts) {
+      const T = P.parts[id], S = v.sm[id] || (v.sm[id] = { rot: T.rot || 0, dy: T.dy || 0 });
+      S.rot += ((T.rot || 0) - S.rot) * kk; S.dy += ((T.dy || 0) - S.dy) * kk;
+      T.rot = S.rot; T.dy = S.dy;
+    }
     // framing
     const box = v.crop === "portrait" ? rig.portrait : (rig.box || [0, 0, rig.w, rig.h]);
     const k = v.crop === "portrait" ? Math.max(cw / box[2], ch / box[3]) : Math.min(cw / box[2], ch / box[3]);
@@ -231,7 +429,8 @@ const Puppet = (() => {
       const T = P.parts[p.id];
       ctx.save();
       if (T) { const [px, py] = p.pivot; ctx.translate(px + (T.dx || 0), py + (T.dy || 0)); ctx.rotate(T.rot || 0); ctx.translate(-px, -py); }
-      if (p.wave && P.wave) {
+      if (p.mesh && drawMesh(ctx, p, img, P, now, v)) { /* drawn as a soft mesh */ }
+      else if (p.wave && P.wave) {
         const S = 6;
         for (let y = 0; y < p.h; y += S) {
           const gy = p.y + y, amp = 3 + 16 * smooth(650, 1350, gy);
@@ -243,5 +442,7 @@ const Puppet = (() => {
     }
   }
 
-  return { load, attach, detach, cheer, lips, get rigs() { return RIGS; } };
+  return { load, attach, detach, cheer, lips, get rigs() { return RIGS; }, get views() { return views; },
+    // draws every view once (for tests in a hidden tab, where animation frames do not run)
+    tick() { const now = performance.now() / 1000; for (const v of views.values()) draw(v, now); } };
 })();
