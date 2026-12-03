@@ -1,6 +1,6 @@
 // Builds puppet rigs (cut-out parts + face description) from the green-screen character models.
 // usage: node rig.mjs <characters dir> <out dir>
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { createCanvas, loadImage, ImageData } from '@napi-rs/canvas';
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -142,7 +142,97 @@ async function snowman() {
       for (let k = 0; k < 3; k++) KH[t + k] = KH[s + k]; KH[t + 3] = 255; head[y * W + x] = 2;
     }
   }
-  const parts = [
+  let parts;
+  const PD = join(SRC, 'snowman-rig', 'parts');
+  if (existsSync(join(PD, 'middle.png'))) {
+    // Separate parts (Gasan, 2026-12-03): balls, scarf ring, scarf end, arms, head. What is visible comes
+    // from the original picture; the drawn parts (snowman-rig/parts, made in GPT) only fill what was hidden.
+    const gen = async (name, fit) => {
+      const im = await loadImage(join(PD, name + '.png')), c = createCanvas(W, H), x = c.getContext('2d');
+      x.drawImage(im, 0, 0, W, H); const s = x.getImageData(0, 0, W, H).data;
+      let x0 = W, x1 = 0, y0 = H, y1 = 0;
+      for (let p = 0, i = 0; p < W * H; p++, i += 4) {
+        const g = s[i + 1] - Math.max(s[i], s[i + 2]), a = clamp(1 - (g - 25) / 110);
+        if (g > 0) s[i + 1] = Math.max(s[i], s[i + 2]) + Math.min(g, 6); s[i + 3] = a * 255;
+        if (a > .5) { const xx = p % W, yy = (p / W) | 0; if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+      }
+      x.putImageData(new ImageData(s, W, H), 0, 0);
+      const k = fit.w / (x1 - x0), o = createCanvas(W, H), ox = o.getContext('2d'); ox.imageSmoothingQuality = 'high';
+      const tx = fit.cx - (x0 + x1) / 2 * k, ty = fit.bottom != null ? fit.bottom - y1 * k : fit.top - y0 * k;
+      ox.drawImage(c, 0, 0, W, H, tx, ty, W * k, H * k);
+      return ox.getImageData(0, 0, W, H).data;
+    };
+    const comp = (G, own, K = KO) => { const o = new Uint8ClampedArray(W * H * 4);
+      if (G) { // match the drawn part's colour to the original where both show the same thing
+        const sk = [0, 0, 0], sg = [0, 0, 0]; let n = 0;
+        for (let p = 0, i = 0; p < W * H; p++, i += 4) if (own(p) && K[i + 3] > 240 && G[i + 3] > 240) { n++; for (let c = 0; c < 3; c++) { sk[c] += K[i + c]; sg[c] += G[i + c]; } }
+        if (n > 500) { const gain = sk.map((s, c) => s / sg[c]); G = G.slice(); for (let i = 0; i < G.length; i += 4) for (let c = 0; c < 3; c++) G[i + c] = G[i + c] * gain[c]; }
+      }
+      for (let p = 0, i = 0; p < W * H; p++, i += 4) {
+        const w = own(p) ? K[i + 3] / 255 : 0, ga = G ? G[i + 3] / 255 : 0, a = w + ga * (1 - w);
+        if (a <= 0) continue;
+        for (let c = 0; c < 3; c++) o[i + c] = (K[i + c] * w + (G ? G[i + c] : 0) * ga * (1 - w)) / a;
+        o[i + 3] = a * 255;
+      } return o; };
+    const KO = K, HKo = KH; // head: original face (mouth erased, extended down), drawn part fills behind the scarf
+    const body = p => A[p] > 0 && !arm[p] && head[p] !== 1, warm = i => S[i] - S[i + 2] > 18 || S[i] - S[i + 1] > 40;
+    // knit that the arm cut picked up near the shoulders belongs to the scarf
+    for (let y = 560; y < 800; y++) for (let x = 150; x < 750; x++) { const p = y * W + x, i = p * 4; if (arm[p] && warm(i) && (lum(i) > 150 || S[i] - S[i + 1] > 45)) arm[p] = 0; }
+    const scarf = new Uint8Array(W * H);
+    for (let y = 540; y < 1120; y++) for (let x = 150; x < 750; x++) { const p = y * W + x; if (body(p) && warm(p * 4)) scarf[p] = 1; }
+    { // close small gaps (light knit highlights), so no loose slivers break off the scarf
+      const bx = [150, 540, 750, 1120], d = dilate(scarf, 5, bx), inv = new Uint8Array(W * H);
+      for (let p = 0; p < W * H; p++) inv[p] = d[p] ? 0 : 1;
+      const e = dilate(inv, 5, bx);
+      for (let y = bx[1]; y < bx[3]; y++) for (let x = bx[0]; x < bx[2]; x++) { const p = y * W + x; if (!e[p] && body(p)) scarf[p] = 1; }
+    }
+    // where the scarf meets the arms: everything that is not dark bark belongs to the scarf
+    for (let y = 660; y < 785; y++) for (const [xa, xb] of [[215, 280], [620, 690]]) for (let x = xa; x < xb; x++) { const p = y * W + x, i = p * 4; if (A[p] > 0 && head[p] !== 1 && lum(i) > 125 && S[i] >= S[i + 2] + 4 && (arm[p] || scarf[p - 3] || scarf[p + 3] || scarf[p - 3 * W])) { arm[p] = 0; scarf[p] = 1; } }
+    const endM = p => { const x = p % W, y = (p / W) | 0; return scarf[p] && x < 410 && y > 772 - (x - 250) * .08; };
+    const inMid = p => { const x = p % W, y = (p / W) | 0; return ((x - 443) / 222) ** 2 + ((y - 822) / 135) ** 2 <= 1; };
+    const endBox = p => { const x = p % W, y = (p / W) | 0; return x > 195 && x < 415 && y > 740 && y < 1075; };
+    const snow = p => body(p) && !scarf[p] && (p % W) > 150 && (p % W) < 735;
+    // snow behind the hanging scarf end: grown from the snow around it, with the ball's own grain,
+    // so the balls keep their exact colour and shading when the scarf swings away
+    // only real snow pixels are used as known values; scarf and threads are unknown and grown over
+    // only inside the outline of the two balls, never in the air around them
+    const inBalls = p => { const x = p % W, y = (p / W) | 0; return ((x - 443) / 220) ** 2 + ((y - 822) / 134) ** 2 <= 1 || ((x - 440) / 287) ** 2 + ((y - 1078) / 287) ** 2 <= 1; };
+    const ub = [170, 700, 440, 1100], und = new Uint8Array(W * H), KS = K.slice();
+    const snowLike = p => { const i = p * 4; return A[p] > .9 && !scarf[p] && S[i + 2] >= S[i] + 3 && lum(i) > 135; };
+    for (let y = ub[1]; y < ub[3]; y++) for (let x = ub[0]; x < ub[2]; x++) { const p = y * W + x; if (A[p] > 0 && !arm[p] && head[p] !== 1 && !snowLike(p) && inBalls(p)) und[p] = 1; }
+    { const f = [0, 1, 2].map(c => { const a = new Float32Array(W * H); for (let p = 0; p < W * H; p++) a[p] = und[p] ? 225 : K[p * 4 + c]; return a; });
+      const ok = p => und[p] || snowLike(p);
+      for (let it = 0; it < 700; it++) for (let y = ub[1]; y < ub[3]; y++) for (let x = ub[0]; x < ub[2]; x++) {
+        const p = y * W + x; if (!und[p]) continue;
+        for (let c = 0; c < 3; c++) { let s = 0, n = 0; for (const o of [-1, 1, -W, W]) if (ok(p + o)) { s += f[c][p + o]; n++; } if (n) f[c][p] = s / n; }
+      }
+      const blur = (c, q) => { let s = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) s += S[(q + dy * W + dx) * 4 + c]; return s / 49; };
+      for (let y = ub[1]; y < ub[3]; y++) for (let x = ub[0]; x < ub[2]; x++) { const p = y * W + x; if (!und[p]) continue;
+        const q = (1100 + (y - ub[1]) % 60) * W + 470 + (x - ub[0]) % 80;
+        for (let c = 0; c < 3; c++) KS[p * 4 + c] = f[c][p] + (S[q * 4 + c] - blur(c, q)) * .9; KS[p * 4 + 3] = 255; }
+    }
+    const ball = p => snow(p) || (und[p] && A[p] > 0);
+    const Gb = await gen('bottom', { cx: 440, w: 578, bottom: 1366 }), Gm = await gen('middle', { cx: 443, w: 440, bottom: 958 });
+    const Gh = await gen('head', { cx: 448, w: 452, top: 232 }), Ge = await gen('scarf-end', { cx: 322, w: 190, bottom: 1062 });
+    const KHd = comp(Gh, p => head[p]); for (let p = 0, i = 0; p < W * H; p++, i += 4) if (head[p]) for (let c = 0; c < 4; c++) KHd[i + c] = HKo[i + c];
+    parts = [
+      { ...(await part(dir, 'armL', K, p => arm[p] === 1 && p % W < 450)), pivot: [258, 722] },
+      { ...(await part(dir, 'armR', K, p => arm[p] === 1 && p % W >= 450)), pivot: [642, 722] },
+      // Gasan: both balls are one still body, behind the head and the scarf; the arms sit behind it
+      { ...(await part(dir, 'body', (() => {
+        const B = comp(Gb, p => ball(p) && !inMid(p) && (p / W | 0) > 900, KS), M = comp(Gm, p => ball(p) && inMid(p), KS);
+        for (let p = 0, i = 0; p < W * H; p++, i += 4) { const y = (p / W) | 0;
+          const ba = y > 830 ? B[i + 3] / 255 : 0, ma = y > 560 && y < 990 ? M[i + 3] / 255 : 0, a = ma + ba * (1 - ma);
+          for (let c = 0; c < 3; c++) B[i + c] = a ? (M[i + c] * ma + B[i + c] * ba * (1 - ma)) / a : 0; B[i + 3] = a * 255; }
+        return B; })(), p => snow(p) || inBalls(p) ? 1 : 0)), pivot: [450, 1362] },  // the drawn fill never sticks out of the balls
+      { ...(await part(dir, 'head', KHd, p => (p / W | 0) < 760)), pivot: [450, 640], face: true },
+      { ...(await part(dir, 'scarfEnd', comp(null, endM), p => { const y = (p / W) | 0, i = p * 4;
+        if (y <= 700) return 0;
+        if (endM(p)) return S[i + 2] >= S[i] - 3 && lum(i) > 105 ? 0 : 1;  // snow seen between the fringe threads stays on the ball
+        return y < 800 ? 1 : 0; })), pivot: [330, 770], bend: { root: 790 } },
+      { ...(await part(dir, 'scarfWrap', comp(null, p => scarf[p] && !endM(p)), () => 1)), pivot: [450, 660] }
+    ];
+  } else parts = [
     { ...(await part(dir, 'armL', K, p => arm[p] === 1 && p % W < 450)), pivot: [258, 722] },
     { ...(await part(dir, 'armR', K, p => arm[p] === 1 && p % W >= 450)), pivot: [642, 722] },
     { ...(await part(dir, 'head', KH, p => head[p])), pivot: [450, 625], face: true },

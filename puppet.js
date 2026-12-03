@@ -466,6 +466,19 @@ void main(){
       P.parts.armL = { rot: deg(up + wig + 5 + 12 * lvl + 4 * Math.sin(t * 2.6)) };
       P.parts.armR = { rot: -deg(up * .93 + wig + 5 + 12 * lvl + 4 * Math.sin(t * 2.2 + 1)) };
       P.parts.head = { rot: deg(2.2 * Math.sin(t * 1.7) + 2.5 * lvl * Math.sin(t * 4.3)), dy: -2.5 * lvl + 2 * lvl * Math.sin(t * 9) };
+      // separate parts: the middle ball rocks a little on the bottom one, the scarf ring follows the head,
+      // the scarf end swings behind the motion (the joint spring gives it the lag)
+      const midPart = v.rig.parts.some(p => p.id === "middle");  // older split with a rocking middle ball
+      P.parts.middle = midPart ? { rot: deg(1.2 * Math.sin(t * 1.9 + s) + 1.5 * lvl * Math.sin(t * 3.4) + 2 * cheerWig(c) * Math.sin(t * 11)), dy: -1.5 * lvl } : { rot: 0, dy: 0 };
+      P.parts.scarfWrap = { rot: P.parts.head.rot * .45 + P.parts.middle.rot * .5, dy: P.parts.head.dy * .5 };
+      P.parts.scarfEnd = { rot: deg(-3 * Math.sin(t * 2.3 + s) - 4 * lvl * Math.sin(t * 4.1) - 9 * cheerWig(c) * Math.sin(t * 9)) + P.parts.middle.rot * 1.2, dy: -1.5 * lvl };
+      if (midPart) {
+        // everything above the middle ball rides on it: carry each pivot along the ball's rotation
+        const a = P.parts.middle.rot, ride = (id, px, py, spin) => { const T = P.parts[id]; if (!T) return;
+          T.dx = (T.dx || 0) + (955 - py) * Math.sin(a) + (px - 445) * (Math.cos(a) - 1);
+          T.dy = (T.dy || 0) + (px - 445) * Math.sin(a) - (955 - py) * (1 - Math.cos(a)) + P.parts.middle.dy; if (spin) T.rot += a; };
+        ride("head", 450, 640, 1); ride("scarfWrap", 450, 660, 0); ride("scarfEnd", 330, 770, 0); ride("armL", 258, 722, 1); ride("armR", 642, 722, 1);
+      }
       P.low = .12 + .25 * ch * cheerWig(c);
     } else if (v.rig.motion === "ghost") {
       P.dy = 12 * Math.sin(t * 1.6) + cheerJump(c) * .8 - 4 * lvl; P.rot = deg(2.5 * Math.sin(t * 1.1) + 1.5 * lvl * Math.sin(t * 5));
@@ -681,13 +694,25 @@ void main(){
       }
       const T = P.parts[p.id];
       ctx.save();
-      if (T) { const [px, py] = p.pivot; ctx.translate(px + (T.dx || 0), py + (T.dy || 0)); ctx.rotate(T.rot || 0); ctx.translate(-px, -py); }
+      if (T) { const [px, py] = p.pivot; ctx.translate(px + (T.dx || 0), py + (T.dy || 0)); if (!p.bend) ctx.rotate(T.rot || 0); ctx.translate(-px, -py); }
       if (p.bone) { ctx.setTransform(ctx.getTransform().multiply(BM[p.bone])); ctx.drawImage(img, -p.pivot[0], -p.pivot[1], p.w, p.h); }
       else if (p.beard) {
         const B = p.beard, S = 4, off = clamp(beardOff, -B.max, B.max);
         for (let y = 0; y < p.h; y += S) {
           const f = Math.pow(clamp((y - B.root) / (p.h - B.root)), 1.4), hh = Math.min(S + 1, p.h - y);
           ctx.drawImage(img, 0, y, p.w, hh, p.x + off * f, p.y + y, p.w, hh);
+        }
+      }
+      else if (p.bend) {
+        // a soft hanging piece (scarf end): it bends a little at every row, more towards the tip,
+        // and the tip trails behind on its own spring, so it swings like cloth instead of a stiff plank
+        const a = (T && T.rot) || 0, root = p.bend.root - p.y, L = p.h - root, S = 3;
+        const sb = v.sb || (v.sb = {}), b = sb[p.id] || (sb[p.id] = { x: a, vel: 0 });
+        for (let i = 0, n = 4; i < n; i++) { const h = dt / n; b.vel += (26 * (a - b.x) - 4.5 * b.vel) * h; b.x += b.vel * h; }
+        for (let y = 0; y < p.h; y += S) {
+          const f = clamp((y - root) / L), hh = Math.min(S + 1, p.h - y);
+          const dx = -L * (a * (.45 * f + .2 * f * f) + b.x * .55 * Math.pow(f, 2.2));
+          ctx.drawImage(img, 0, y, p.w, hh, p.x + dx, p.y + y, p.w, hh);
         }
       }
       else if (p.mesh && drawMesh(ctx, p, img, P, now, v)) { /* drawn as a soft mesh */ }
