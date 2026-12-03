@@ -1,7 +1,7 @@
 // Builds puppet rigs (cut-out parts + face description) from the green-screen character models.
 // usage: node rig.mjs <characters dir> <out dir>
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [,, SRC, OUT] = process.argv;
@@ -196,55 +196,162 @@ async function ghost() {
 }
 
 // ---------------- SANTA (Дед Мороз) ----------------
+// Built from the layered rig in characters/santa-rig (body without the waving arm and staff,
+// a jointed left arm: upper arm -> forearm -> mitten, shoulder fur, lower beard). Face as before.
+async function sprite(dir, id, file, from = 'santa-rig-v2/parts') {
+  const img = await loadImage(join(SRC, from, file)), c = createCanvas(img.width, img.height);
+  c.getContext('2d').drawImage(img, 0, 0);
+  const buf = await c.encode('webp', 86); writeFileSync(join(OUT, dir, id + '.webp'), buf);
+  console.log(dir, id, img.width + 'x' + img.height, Math.round(buf.length / 1024) + 'KB');
+  return { id, src: `media/characters/rig/${dir}/${id}.webp`, w: img.width, h: img.height };
+}
+// Mouth shapes drawn by Gasan (full face pictures that differ only around the mouth): find where they
+// differ, cut that box out of each one with a soft edge, and keep the "rest" face as the base picture.
+const VIS = ['rest', 'mbp', 'a', 'o', 'u', 'i', 'e', 'fv', 's', 'sh'];
+async function mouths(dir, who, [ox, oy]) {
+  const ims = {}; let w = 0, h = 0;
+  for (const v of VIS) { const im = await loadImage(join(SRC, 'mouths', who, v + '.png')); w = im.width; h = im.height;
+    const c = createCanvas(w, h), x = c.getContext('2d'); x.drawImage(im, 0, 0); ims[v] = x.getImageData(0, 0, w, h).data; }
+  const R = ims.rest, m = new Float32Array(w * h);
+  for (const v of VIS) for (let p = 0; p < w * h; p++) { const i = p * 4, d = Math.abs(ims[v][i] - R[i]) + Math.abs(ims[v][i + 1] - R[i + 1]) + Math.abs(ims[v][i + 2] - R[i + 2]); if (d > 30) m[p] = 1; }
+  // grow the changed area a little and soften its edge (box blur, twice)
+  const blur = (a, r) => { const o = new Float32Array(a.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let k = -r; k <= r; k++) { const xx = x + k; if (xx >= 0 && xx < w) { s += a[y * w + xx]; n++; } } o[y * w + x] = s / n; }
+    const q = new Float32Array(a.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let k = -r; k <= r; k++) { const yy = y + k; if (yy >= 0 && yy < h) { s += o[yy * w + x]; n++; } } q[y * w + x] = s / n; }
+    return q; };
+  let g = blur(m, 4); for (let p = 0; p < w * h; p++) g[p] = g[p] > .02 ? 1 : 0;
+  g = blur(blur(g, 3), 3);
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y * w + x] > .01) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, out = [];
+  for (const v of VIS) {
+    const c = createCanvas(bw, bh), x = c.getContext('2d'), id = x.createImageData(bw, bh);
+    for (let y = 0; y < bh; y++) for (let xx = 0; xx < bw; xx++) { const p = (y + y0) * w + xx + x0, i = p * 4, k = (y * bw + xx) * 4;
+      id.data[k] = ims[v][i]; id.data[k + 1] = ims[v][i + 1]; id.data[k + 2] = ims[v][i + 2]; id.data[k + 3] = ims[v][i + 3] * g[p]; }
+    x.putImageData(id, 0, 0);
+    const buf = await c.encode('webp', 90); writeFileSync(join(OUT, dir, 'mouth_' + v + '.webp'), buf);
+    out.push({ id: 'mouth_' + v, src: `media/characters/rig/${dir}/mouth_${v}.webp`, w: bw, h: bh, x: ox + x0, y: oy + y0, viseme: v });
+  }
+  console.log(dir, 'mouths', bw + 'x' + bh, 'at', ox + x0, oy + y0);
+  // base face: the "rest" picture as a whole
+  const bc = createCanvas(w, h); bc.getContext('2d').drawImage(await loadImage(join(SRC, 'mouths', who, 'rest.png')), 0, 0);
+  const bb = await bc.encode('webp', 88); writeFileSync(join(OUT, dir, 'head.webp'), bb);
+  return { head: { id: 'head', src: `media/characters/rig/${dir}/head.webp`, w, h, x: ox, y: oy, face: true }, patches: out };
+}
+// Santa from Gasan's layered rig (santa-rig-v2): every piece is its own picture, the arms are
+// shoulder -> elbow -> wrist chains, the right hand holds the staff, the beard sways under the chin.
 async function santa() {
   const dir = 'santa'; mkdirSync(join(OUT, dir), { recursive: true });
-  const { S, A, K, lum } = await load('santa');
-  const KB = K.slice();
-  // mouth: ellipse under the mustache
+  const R = JSON.parse(readFileSync(join(SRC, 'santa-rig-v2/parts/rig.json'), 'utf8')), L = R.layers, A = R.arms;
+  const { S, lum } = await load('santa');               // original art: texture for the mouth fill
+  // the face piece, placed on the full canvas (it matches santa.png pixel for pixel)
+  const hi = await loadImage(join(SRC, 'santa-rig-v2/parts/head-face.png')), bc = createCanvas(W, H), bx = bc.getContext('2d');
+  bx.drawImage(hi, L.headFace.origin[0], L.headFace.origin[1]);
+  const KB = new Uint8ClampedArray(bx.getImageData(0, 0, W, H).data), K = KB.slice();
   const m = new Uint8Array(W * H);
   for (let y = 430; y < 492; y++) for (let x = 395; x < 515; x++) {
     if (((x - 453) / 55) ** 2 + ((y - 461) / 27) ** 2 > 1 || y < 436) continue;
     m[y * W + x] = 1;
   }
   inpaint(KB, S, dilate(m, 3, [388, 425, 522, 498]), [388, 425, 522, 498], [380, 540, 100, 50], .9);
-  // mustache overlay: bright fur above the mouth line, redrawn over the new mouth
   const over = p => { const x = p % W, y = (p / W) | 0; if (y < 395 || y > 452 || x < 340 || x > 570) return 0; const i = p * 4;
     const l = lum(i), sat = Math.max(S[i], S[i + 1], S[i + 2]) - Math.min(S[i], S[i + 1], S[i + 2]);
     const bright = smooth(165, 195, l) * (1 - smooth(45, 70, sat));
     const lim = 1 - smooth(436, 443, y) * (Math.abs(x - 453) < 60 ? 1 : 0);
     return bright * lim; };
-  const poly = [[245, 530], [262, 580], [238, 640], [232, 760], [232, 860], [214, 890], [212, 960], [185, 1015], [80, 1015], [55, 860], [95, 760], [120, 600], [180, 528]];
-  const arm = new Uint8Array(W * H);
-  for (let y = 520; y < 1020; y++) for (let x = 40; x < 270; x++) if (A[y * W + x] > 0 && inPoly(poly, x, y)) arm[y * W + x] = 1;
-  // fill the coat behind the arm (mirror the coat texture leftwards)
-  const KC = KB.slice();
-  for (let y = 560; y < 1015; y++) {
-    let xb = -1; for (let x = 150; x < 320; x++) { const p = y * W + x; if (!arm[p] && A[p] > .9) { xb = x; break; } }
-    if (xb < 0) continue;
-    for (let k = 1; k <= 40; k++) { const t = y * W + xb - k, s = y * W + xb + k; if (!arm[t]) continue; for (let c = 0; c < 4; c++) KC[t * 4 + c] = KB[s * 4 + c]; KC[t * 4 + 3] = 255; arm[t] = 2; }
-  }
+  const at = (o, l) => ({ ...o, x: l.origin[0], y: l.origin[1] });
+  // Gasan preferred the animated mouth over the drawn mouth pictures (2026-12-03); mouths() stays for later
+  const M = null;
   const parts = [
-    { ...(await part(dir, 'body', KC, p => arm[p] !== 1)), pivot: [450, 1385], face: true },
-    { ...(await part(dir, 'over', K, over)), pivot: [450, 1385], overlay: true },
-    { ...(await part(dir, 'armL', K, p => arm[p] === 1)), pivot: [228, 585] }
+    ...(M ? [M.head, ...M.patches] : [{ ...(await part(dir, 'head', KB, () => 1)), face: true, layer: 'head' }, { ...(await part(dir, 'over', K, over)), overlay: true }]),
+    at(await sprite(dir, 'coat', 'coat.png'), L.coat),
+    at(await sprite(dir, 'hat', 'hat.png'), L.hat),
+    at(await sprite(dir, 'beardUpper', 'beard-upper.png'), L.beardUpper),
+    { ...at(await sprite(dir, 'beardLower', 'beard-lower.png'), L.beardLower), root: L.beardLower.anchor },
+    at(await sprite(dir, 'collarR', 'collar-right.png'), L.collarRight),
+    at(await sprite(dir, 'collarL', 'collar-left.png'), L.collarLeft),
+    at(await sprite(dir, 'bootR', 'boot-right.png'), L.bootRight),
+    at(await sprite(dir, 'bootL', 'boot-left.png'), L.bootLeft),
+    { ...(await sprite(dir, 'staff', 'staff.png')), grip: L.staff.grip, ground: L.staff.ground, gripOff: L.staff.rightGripOffset }
   ];
+  for (const s of ['left', 'right']) {
+    const a = A[s];
+    parts.push({ ...(await sprite(dir, s + 'Upper', s + '-upper-arm.png')), pin: a.shoulderPin, elbow: a.elbowInUpper });
+    parts.push({ ...(await sprite(dir, s + 'Fore', s + '-forearm.png')), pin: a.elbowInForearm, wrist: a.wristInForearm });
+    parts.push({ ...(await sprite(dir, s + 'Cuff', s + '-cuff.png')), off: a.cuffOffsetInForearm });
+    for (const k of ['rest', 'open', 'grip']) parts.push({ ...(await sprite(dir, s + 'Mitten_' + k, `${s}-mitten-${k}.png`)), pin: a.wristInMitten });
+  }
   return {
-    name: 'santa', motion: 'santa', w: W, h: H, base: [450, 1385], portrait: [215, 180, 470, 500],
+    name: 'santa', motion: 'santa', layered: true, w: W, h: H, base: [449, 1391], portrait: [215, 180, 470, 500],
+    visemes: M ? VIS : null,
+    // Gasan's pose (2026-12-03, his reference picture): arms do not move; the right fist holds the staff at the chest,
+    // the left fist rests on the hip. [shoulder, elbow, wrist, forearm length, mitten, cuff turns with the hand]
+    pose: { right: [38, -150, 112, .42, 'grip', true], left: [-58, 78, 10, .75, 'grip', true], staffGround: [160, 1400] },
+    roots: R.roots, shoulders: { left: A.left.shoulder, right: A.right.shoulder }, staffAt: [190, 1405],
+    // the hand on the staff: the arm hangs relaxed, the hand holds the shaft a little lower (no squashed sleeve)
+    staffGrip: [29, 490], gripArm: { f: 1, side: 1 },
     parts,
     eyes: [{ cx: 421, cy: 357, rx: 20, ry: 11 }, { cx: 489, cy: 357, rx: 18, ry: 11 }],
     lid: ['rgb(238,178,150)', 'rgb(228,160,132)', 'rgb(210,138,112)'], lidLine: 'rgba(120,60,45,0.9)',
     mouth: { cx: 453, cy: 440, hw: 48, depth: 4, exp: 2, angle: 0, rest: .12, open: 40, lift: 0, line: '#7a2a22', lineW: 3,
       in1: '#2a0606', in2: '#5a1515', tongue: '#d8707a', teeth: '#fbf6ee', lip: '#e39a88', shadow: null }
   };
-}
-
-mkdirSync(OUT, { recursive: true });
-const rigs = { snowman: await snowman(), ghost: await ghost(), santa: await santa() };
+}// Santa as one whole picture (Gasan, 2026-12-03: arms are part of the model, pose from santa-pose.webp:
+// staff in the right fist at the chest, left fist on the hip). The picture is scaled onto the usual canvas;
+// the face gets blinking eyelids and the voice-driven mouth, the arms do not move.
+async function santaPicture() {
+  const dir = 'santa'; mkdirSync(join(OUT, dir), { recursive: true });
+  // Gasan's picture (green screen, 941x1672), scaled onto the 900x1600 canvas
+  const im = await loadImage(readFileSync(join(SRC, 'santa-pose2.png'))), k = W / im.width, ox = 0, oy = 0;
+  const c = createCanvas(W, H), x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  x.drawImage(im, ox, oy, im.width * k, im.height * k);
+  const S = x.getImageData(0, 0, W, H).data, K = new Uint8ClampedArray(S.length);
+  for (let p = 0, i = 0; p < W * H; p++, i += 4) {
+    const r = S[i], b = S[i + 2], d = S[i + 1] - Math.max(r, b), a = clamp(1 - (d - 25) / 110);
+    K[i] = r; K[i + 1] = d > 0 ? Math.max(r, b) + Math.min(d, 6) : S[i + 1]; K[i + 2] = b; K[i + 3] = a * S[i + 3];
+  }
+  const KB = K.slice();
+  const P = (px, py) => [ox + px * k, oy + py * k], lum = i => .3 * S[i] + .59 * S[i + 1] + .11 * S[i + 2];
+  // lower edge of the mustache over the mouth: an arch, high in the middle, lower at the corners
+  const [mx] = P(475, 0), edge = xx => P(0, 411 + 10 * Math.min(1, ((xx - mx) / (62 * k)) ** 2))[1];
+  // the open smile is filled with beard; the animated mouth is drawn there instead
+  const [cx, cy] = P(475, 440), m = new Uint8Array(W * H), box = [Math.round(cx - 80 * k), Math.round(P(0, 400)[1]), Math.round(cx + 80 * k), Math.round(P(0, 478)[1])];
+  for (let y = box[1]; y < box[3]; y++) for (let xx = box[0]; xx < box[2]; xx++)
+    if (((xx - cx) / (66 * k)) ** 2 + ((y - cy) / (28 * k)) ** 2 <= 1 && y >= edge(xx) - 1) m[y * W + xx] = 1;
+  const [tx, ty] = P(440, 472);
+  inpaint(KB, S, dilate(m, 3, box), box, [Math.round(tx), Math.round(ty), Math.round(70 * k), Math.round(30 * k)], .9);
+  // mustache over the new mouth: bright, unsaturated fur above its lower edge
+  const [ax, ay] = P(390, 380), [bx, by] = P(560, 432);
+  const over = p => { const xx = p % W, y = (p / W) | 0; if (y < ay || y > by || xx < ax || xx > bx) return 0; const i = p * 4;
+    const l = lum(i), sat = Math.max(S[i], S[i + 1], S[i + 2]) - Math.min(S[i], S[i + 1], S[i + 2]);
+    const bright = smooth(165, 200, l) * (1 - smooth(40, 70, sat));
+    return bright * (1 - smooth(edge(xx) - 3, edge(xx) + 2, y)); };
+  const base = P(470, 1525);
+  const parts = [
+    { ...(await part(dir, 'body', KB, () => 1)), pivot: base, face: true },
+    { ...(await part(dir, 'over', K, over)), pivot: base, overlay: true }
+  ];
+  const [e1x, e1y] = P(437.5, 325), [e2x, e2y] = P(510, 325), r = v => Math.round(v);
+  return {
+    name: 'santa', motion: 'santa', w: W, h: H, base, parts,
+    portrait: [r(P(285, 0)[0]), r(P(0, 130)[1]), r(375 * k), r(375 * k)],
+    eyes: [{ cx: e1x, cy: e1y, rx: 21 * k, ry: 9.5 * k }, { cx: e2x, cy: e2y, rx: 20 * k, ry: 9.5 * k }],
+    lid: ['rgb(242,186,158)', 'rgb(232,168,140)', 'rgb(214,146,120)'], lidLine: 'rgba(120,60,45,0.9)',
+    mouth: { cx: mx, cy: P(0, 413)[1], hw: 50 * k, depth: 4, exp: 2, angle: 0, rest: 0, open: 40 * k, lift: 0, line: '#7a2a22', lineW: 3,
+      in1: '#2a0606', in2: '#5a1515', tongue: '#d8707a', teeth: '#fbf6ee', lip: '#e8a08e', lipDark: '#c97868', shadow: null },
+    // the beard rides on the jaw: 20% of the mouth opening, strongest under the chin, fading to the tip
+    beard: { x0: r(P(290, 0)[0]), x1: r(P(660, 0)[0]), y0: r(P(0, 436)[1]), chin: r(P(0, 480)[1]), tip: r(P(0, 1080)[1]), k: .2, feather: r(70 * k) }
+  };
+}mkdirSync(OUT, { recursive: true });
+const rigs = { snowman: await snowman(), ghost: await ghost(), santa: await santaPicture() };
 for (const r of Object.values(rigs)) { // content box used for full-body framing
   let x0 = W, y0 = H, x1 = 0, y1 = 0;
-  for (const p of r.parts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + p.w); y1 = Math.max(y1, p.y + p.h); }
+  for (const p of r.parts) { if (p.x == null) continue; x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + p.w); y1 = Math.max(y1, p.y + p.h); }
   const m = 50; r.box = [x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m];
 }
 rigs.ghost.portrait = [175, 330, 560, 560];
+{ // framing: room for the staff and the open hand only when the arms move
+  if (rigs.santa.layered) rigs.santa.box = rigs.santa.pose ? [40, 150, 860, 1360] : [40, 150, 1000, 1360]; }
 writeFileSync(join(OUT, 'rigs.json'), JSON.stringify(rigs));
 console.log('rigs.json written');
