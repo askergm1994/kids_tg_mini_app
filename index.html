@@ -291,6 +291,7 @@ const store = {
 // ---------- media helpers ----------
 function stopAll() { ALL.forEach(m => { m.onended = null; m.pause(); }); }
 function play(m, src) {
+  m._used = true;
   if (src && !m.src.endsWith(encodeURI(src))) m.src = src;
   m.currentTime = 0;
   return m.play().catch(() => {});
@@ -311,7 +312,8 @@ function playUntilEnd(m, src, fallbackMs = 4000) {
   });
 }
 function unlockMedia() {
-  ALL.forEach(m => { m.muted = true; m.play().then(() => { m.pause(); m.muted = false; }).catch(() => { m.muted = false; }); });
+  // the unlock must not pause a step that already started on this element (first step can be a video)
+  ALL.forEach(m => { m._used = false; m.muted = true; m.play().then(() => { if (!m._used) m.pause(); m.muted = false; }).catch(() => { m.muted = false; }); });
 }
 
 // ---------- engine ----------

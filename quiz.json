@@ -16,6 +16,7 @@
       "id": "q1",
       "name": "След Сквознячка",
       "steps": [
+        { "type": "video", "wide": true, "video": "media/q1/prologue.mp4" },
         { "type": "talk", "who": "snowman", "audio": "media/q1/intro-talk.mp3" },
         {
           "type": "choice",
@@ -225,7 +226,7 @@
       "id": "q12",
       "name": "Финал",
       "steps": [
-        { "type": "talk", "who": "santa", "audio": "media/q12/final.mp3", "cheer": true }
+        { "type": "video", "wide": true, "video": "media/q12/final.mp4" }
       ]
     }
   ],
