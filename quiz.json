@@ -31,7 +31,7 @@
     },
     {
       "id": "q2",
-      "name": "Где спрятался Сквознячок",
+      "name": "Где спрятался Сквознячок", "bg": "media/backgrounds/magic-glade.webp",
       "steps": [
         {
           "type": "find",
@@ -44,12 +44,12 @@
           ],
           "found": "media/q2/giggle.mp3"
         },
-        { "type": "talk", "who": "snowman", "audio": "media/q2/done-talk.mp3" }
+        { "type": "talk", "who": "snowman", "audio": "media/q2/done-talk.mp3", "bg": "media/backgrounds/workshop-porch.webp" }
       ]
     },
     {
       "id": "q3",
-      "name": "Загадка про ёлочку",
+      "name": "Загадка про ёлочку", "bg": "media/backgrounds/workshop-porch.webp",
       "steps": [
         { "type": "talk", "who": "ghost", "audio": "media/q3/ghost-intro-talk.mp3" },
         {
@@ -67,7 +67,7 @@
     },
     {
       "id": "q4",
-      "name": "Загадка про снеговика",
+      "name": "Загадка про снеговика", "bg": "media/backgrounds/workshop-porch.webp",
       "steps": [
         {
           "type": "choice",
@@ -85,7 +85,7 @@
     },
     {
       "id": "q5",
-      "name": "Загадка про снежинку",
+      "name": "Загадка про снежинку", "bg": "media/backgrounds/workshop-porch.webp",
       "steps": [
         {
           "type": "choice",
@@ -102,7 +102,7 @@
     },
     {
       "id": "q6",
-      "name": "Найди предметы дома",
+      "name": "Найди предметы дома", "bg": "media/backgrounds/workshop-porch.webp",
       "steps": [
         { "type": "talk", "who": "ghost", "audio": "media/q6/ghost-smart.mp3" },
         {
@@ -117,7 +117,7 @@
     },
     {
       "id": "q7",
-      "name": "Метель и танец",
+      "name": "Метель и танец", "bg": "media/backgrounds/workshop-blizzard.webp",
       "steps": [
         { "type": "talk", "who": "snowman", "audio": "media/q7/blizzard.mp3" },
         {
@@ -133,12 +133,12 @@
             "video": null
           }
         },
-        { "type": "talk", "who": "snowman", "audio": "media/q7/after-dance.mp3", "cheer": true }
+        { "type": "talk", "who": "snowman", "audio": "media/q7/after-dance.mp3", "cheer": true, "bg": "media/backgrounds/workshop-porch.webp" }
       ]
     },
     {
       "id": "q8",
-      "name": "Ледяной пол",
+      "name": "Ледяной пол", "bg": "media/backgrounds/icy-hallway.webp",
       "steps": [
         {
           "type": "task",
@@ -151,16 +151,16 @@
     },
     {
       "id": "q9",
-      "name": "Сквознячок извиняется",
+      "name": "Сквознячок извиняется", "bg": "media/backgrounds/quiet-room.webp", "snow": false,
       "steps": [
         { "type": "talk", "who": "ghost", "audio": "media/q9/sorry.mp3" }
       ]
     },
     {
       "id": "q10",
-      "name": "Открытка для Сквознячка",
+      "name": "Открытка для Сквознячка", "bg": "media/backgrounds/card-workspace.webp",
       "steps": [
-        { "type": "talk", "who": "santa", "audio": "media/q10/keys.mp3", "cheer": true },
+        { "type": "talk", "who": "santa", "audio": "media/q10/keys.mp3", "cheer": true, "bg": "media/backgrounds/sleigh-yard.webp" },
         { "type": "talk", "who": "santa", "audio": "media/q10/card.mp3" },
         {
           "type": "task",
@@ -173,7 +173,7 @@
     },
     {
       "id": "q11",
-      "name": "Кому подарок?",
+      "name": "Кому подарок?", "bg": "media/backgrounds/gift-sorting.webp",
       "steps": [
         { "type": "talk", "who": "santa", "audio": "media/q11/intro-v2.mp3" },
         {
@@ -226,7 +226,7 @@
       "id": "q12",
       "name": "Финал",
       "steps": [
-        { "type": "video", "wide": true, "video": "media/q12/final.mp4" }
+        { "type": "video", "wide": true, "video": "media/q12/final.mp4", "bg": "media/backgrounds/sleigh-finale.webp" }
       ]
     }
   ],

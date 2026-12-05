@@ -427,10 +427,14 @@ $("back").onclick = () => { if (pos <= 0 || pos >= flat.length) return; abortSte
 
 function next() { pos++; run(); }
 // background of the question (not for films): same picture for every step of it, reset on the next question
-function bgOf(s) { return s && s.type !== "video" && QUIZ.questions[s.qi] && QUIZ.questions[s.qi].bg || ""; }
+// a step may set its own "bg" (wins, also on films); otherwise the question's "bg" (not on films)
+function bgOf(s) { if (!s) return ""; if ("bg" in s) return s.bg || ""; return s.type !== "video" && QUIZ.questions[s.qi] && QUIZ.questions[s.qi].bg || ""; }
+// falling snow can be switched off for a question or a step ("snow": false), e.g. indoors
+function snowOf(s) { if (!s) return true; if ("snow" in s) return s.snow !== false; const q = QUIZ.questions[s.qi]; return !(q && q.snow === false); }
 function setBg(s) {
   const st = document.querySelector(".stage"), bg = bgOf(s);
   st.classList.toggle("has-bg", !!bg); st.style.backgroundImage = bg ? `url("${bg}")` : "";
+  $("snow").style.visibility = snowOf(s) ? "" : "hidden";
 }
 function run() {
   stopAll(); $("skip").hidden = pos >= flat.length; $("back").hidden = pos <= 0 || pos >= flat.length;
