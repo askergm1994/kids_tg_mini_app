@@ -280,6 +280,8 @@ let QUIZ, flat = [], pos = 0, mistakes = 0, token = 0;
 // ---------- Telegram setup ----------
 if (tg) {
   try { tg.ready(); tg.expand(); } catch (e) {}
+  // phones: open full screen (no Telegram title bar); the corner buttons stay, --top keeps room for them
+  try { if (/^(ios|android)/.test(tg.platform || "") && tg.isVersionAtLeast && tg.isVersionAtLeast("8.0") && !tg.isFullscreen) tg.requestFullscreen(); } catch (e) {}
   try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {}  // a child's swipe must not close the game
   try { tg.setHeaderColor("#0f2a4f"); tg.setBackgroundColor("#0f2a4f"); } catch (e) {}
   try { tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {}
