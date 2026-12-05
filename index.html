@@ -144,6 +144,8 @@ body {
 .hero-pup { width: min(70vw, 300px); height: min(42vh, 380px); display: block; }
 .five .hero-pup { height: min(34vh, 300px); }
 .stage.char-on { background-size: cover; background-position: center; }
+/* a question's own picture behind everything ("bg" in quiz.json), snow still falls on top */
+.stage.has-bg { background-size: cover; background-position: center; background-repeat: no-repeat; }
 .stage.char-on #snow { z-index: 2; }
 /* a task is given full height, then the character shrinks into the small round at the top */
 .ov { position: fixed; inset: 0; z-index: 1; pointer-events: none; will-change: transform, clip-path; }
@@ -264,7 +266,7 @@ const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-fin
 const show = id => {
   ovOff();
   SCREENS.forEach(s => $(s).hidden = s !== id);
-  if (id !== "s-char") { const st = document.querySelector(".stage"); st.classList.remove("char-on"); st.style.backgroundImage = ""; }
+  if (id !== "s-char") document.querySelector(".stage").classList.remove("char-on");
 };
 const aMain = $("a-main"), aFx = $("a-fx"), vSolo = $("v-solo"), vChoice = $("c-video"), vFind = $("f-video"), vTask = $("t-video"), vFive = $("five-video"), vReady = $("ready-video");
 const ALL = [aMain, aFx, vSolo, vChoice, vFind, vTask, vFive, vReady];
@@ -424,14 +426,21 @@ $("skip").onclick = () => { if (pos >= flat.length) return; abortStep(); next();
 $("back").onclick = () => { if (pos <= 0 || pos >= flat.length) return; abortStep(); haptic("warning"); pos--; run(); };
 
 function next() { pos++; run(); }
+// background of the question (not for films): same picture for every step of it, reset on the next question
+function bgOf(s) { return s && s.type !== "video" && QUIZ.questions[s.qi] && QUIZ.questions[s.qi].bg || ""; }
+function setBg(s) {
+  const st = document.querySelector(".stage"), bg = bgOf(s);
+  st.classList.toggle("has-bg", !!bg); st.style.backgroundImage = bg ? `url("${bg}")` : "";
+}
 function run() {
   stopAll(); $("skip").hidden = pos >= flat.length; $("back").hidden = pos <= 0 || pos >= flat.length;
   if (pos >= flat.length) return finishQuiz();
   // save at the start of each question so "Продолжить" resumes there
   const step = flat[pos];
+  setBg(step);
   if (step.si === 0) store.set("progress", pos);
   ({ talk: runTalk, sticker: runSticker, video: runVideo, choice: runChoice, task: runTask, find: runFind })[step.type](step);
-  prefetch(flat[pos + 1]);
+  prefetch(flat[pos + 1]); warm(bgOf(flat[pos + 1]), "img");
 }
 
 // a character speaks full screen: {"type": "talk", "who": "ghost", "audio": "...mp3", "cheer": true}

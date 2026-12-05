@@ -14,7 +14,7 @@
   "questions": [
     {
       "id": "q1",
-      "name": "След Сквознячка",
+      "name": "След Сквознячка", "bg": "media/backgrounds/snowy-trail.webp",
       "steps": [
         { "type": "video", "wide": true, "video": "media/q1/prologue.mp4" },
         { "type": "talk", "who": "snowman", "audio": "media/q1/intro-talk.mp3" },
