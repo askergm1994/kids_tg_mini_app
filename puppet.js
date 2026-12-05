@@ -702,7 +702,10 @@ void main(){
       }
       const T = P.parts[p.id];
       ctx.save();
-      if (T) { const [px, py] = p.pivot; ctx.translate(px + (T.dx || 0), py + (T.dy || 0)); if (!p.bend) ctx.rotate(T.rot || 0); ctx.translate(-px, -py); }
+      // rest: the part's own place, turn and size set by hand in the workshop (around its pivot)
+      const Rr = p.rest;
+      if (T || Rr) { const [px, py] = p.pivot; ctx.translate(px + ((T && T.dx) || 0) + ((Rr && Rr.dx) || 0), py + ((T && T.dy) || 0) + ((Rr && Rr.dy) || 0));
+        ctx.rotate((T && !p.bend ? T.rot || 0 : 0) + (Rr ? (Rr.rot || 0) * Math.PI / 180 : 0)); if (Rr && Rr.s) ctx.scale(Rr.s, Rr.s); ctx.translate(-px, -py); }
       if (p.bone) { ctx.setTransform(ctx.getTransform().multiply(BM[p.bone])); ctx.drawImage(img, -p.pivot[0], -p.pivot[1], p.w, p.h); }
       else if (p.beard) {
         const B = p.beard, S = 4, off = clamp(beardOff, -B.max, B.max);
