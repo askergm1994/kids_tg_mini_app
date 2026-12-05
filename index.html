@@ -145,6 +145,12 @@ body {
 .five .hero-pup { height: min(34vh, 300px); }
 .stage.char-on { background-size: cover; background-position: center; }
 .stage.char-on #snow { z-index: 2; }
+/* a task is given full height, then the character shrinks into the small round at the top */
+.ov { position: fixed; inset: 0; z-index: 1; pointer-events: none; will-change: transform, clip-path; }
+.ov canvas { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 94%; animation: rise .45s cubic-bezier(.3,1.3,.5,1); }
+.round.hush { visibility: hidden; }
+.stage.ov-on > .screen:not([hidden]) > :not(.round) { opacity: 0; }
+.stage > .screen > * { transition: opacity .35s ease; }
 @keyframes rise { from { transform: translateY(12%); opacity: 0 } to { transform: none; opacity: 1 } }
 
 .star { font-size: 3rem; line-height: 1; animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
@@ -242,6 +248,8 @@ body {
     </div>
   </section>
 
+  <div class="ov" id="ov" hidden><canvas id="ov-cv" aria-label="Персонаж даёт задание"></canvas></div>
+
   <button class="back" id="back" hidden aria-label="Назад, на предыдущий шаг">↩</button>
   <button class="skip" id="skip" hidden aria-label="Пропустить">⏭</button>
 </div>
@@ -254,6 +262,7 @@ const tg = window.Telegram && Telegram.WebApp;
 const $ = id => document.getElementById(id);
 const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-find", "s-five", "s-ready", "s-char", "s-end"];
 const show = id => {
+  ovOff();
   SCREENS.forEach(s => $(s).hidden = s !== id);
   if (id !== "s-char") { const st = document.querySelector(".stage"); st.classList.remove("char-on"); st.style.backgroundImage = ""; }
 };
@@ -351,15 +360,45 @@ function prefetch(s) {
   if (s.type === "video" && s.video && vSolo.paused && !vSolo.src.endsWith(encodeURI(s.video))) { vSolo.preload = "auto"; vSolo.src = s.video; vSolo.load(); }
 }
 // a talking character inside a round (question / task / search): live puppet if the step names "who", else the old video
-function roundTalk(round, video, s) {
+function roundTalk(round, video, s, onShrink) {
   const cv = round.querySelector("canvas.pup");
   if (s.who) {
     video.hidden = true; cv.hidden = false;
-    Puppet.attach(cv, s.who, { crop: "portrait", audio: VOICES });
-    return playUntilEnd(aMain, s.audio, 3000);
+    return talkTall(round, cv, s, onShrink);
   }
   video.hidden = false; cv.hidden = true; Puppet.detach(cv);
   return playUntilEnd(video, s.video, 2500);
+}
+// full height while giving the task; when the voice ends, shrink smoothly into the small round
+let ovGen = 0;
+function ovOff() { ovGen++; const ov = $("ov"); if (!ov || ov.hidden) return; ov.getAnimations().forEach(a => a.cancel()); ov.hidden = true; Puppet.detach($("ov-cv")); document.querySelector(".stage").classList.remove("ov-on"); document.querySelectorAll(".round.hush").forEach(r => r.classList.remove("hush")); }
+async function talkTall(round, cv, s, onShrink) {
+  const ov = $("ov"), oc = $("ov-cv"), st = document.querySelector(".stage");
+  round.classList.add("small", "hush"); st.classList.add("ov-on");
+  Puppet.detach(cv); ov.hidden = false; ov.style.clipPath = ""; ov.style.transform = "";
+  oc.style.animation = "none"; void oc.offsetWidth; oc.style.animation = "";
+  Puppet.attach(oc, s.who, { crop: "full", audio: VOICES });
+  const gen = ++ovGen;
+  const mine = await playUntilEnd(aMain, s.audio, 3000);
+  if (!mine || gen !== ovGen || flat[pos] !== s) return false;
+  // where the head is now (full framing) and where the round is
+  const rig = Puppet.rigs[s.who], box = rig.box || [0, 0, rig.w, rig.h], pr = rig.portrait;
+  const R = oc.getBoundingClientRect(), k = Math.min(R.width / box[2], R.height / box[3]);
+  const ox = R.left + (R.width - box[2] * k) / 2 - box[0] * k, oy = R.top + R.height - box[3] * k - box[1] * k;
+  const hx = ox + (pr[0] + pr[2] / 2) * k, hy = oy + (pr[1] + pr[3] / 2) * k, hr = Math.min(pr[2], pr[3]) / 2 * k;
+  const T = round.getBoundingClientRect(), tx = T.left + T.width / 2, ty = T.top + T.height / 2, tr = T.width / 2;
+  Puppet.attach(cv, s.who, { crop: "portrait", audio: VOICES });
+  st.classList.remove("ov-on"); if (onShrink) onShrink();
+  const big = Math.hypot(innerWidth, innerHeight);
+  const anim = ov.animate([
+    { clipPath: `circle(${big}px at ${hx}px ${hy}px)`, transform: "none", transformOrigin: `${hx}px ${hy}px` },
+    { offset: .35, clipPath: `circle(${hr * 1.25}px at ${hx}px ${hy}px)`, transform: `translate(${(tx - hx) * .15}px, ${(ty - hy) * .15}px) scale(${1 + (tr / hr - 1) * .15})`, transformOrigin: `${hx}px ${hy}px` },
+    { clipPath: `circle(${hr}px at ${hx}px ${hy}px)`, transform: `translate(${tx - hx}px, ${ty - hy}px) scale(${tr / hr})`, transformOrigin: `${hx}px ${hy}px` }
+  ], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 750, easing: "ease-in-out", fill: "forwards" });
+  try { await anim.finished; } catch (e) { return false; }
+  if (gen !== ovGen) return false;
+  round.classList.remove("hush"); ov.hidden = true; anim.cancel(); Puppet.detach(oc);
+  return flat[pos] === s;
 }
 function roundReplay(video, s) { stopAll(); if (s.who) play(aMain, s.audio); else play(video); }
 // full screen character over the scene, snow on top
@@ -473,7 +512,7 @@ async function runTask(s) {
   $("t-note").textContent = s.note || "Нажмите, когда ребёнок выполнит задание.";
   if (s.video || s.who) {
     round.hidden = false; round.classList.remove("small");
-    if (!(await roundTalk(round, vTask, s)) || flat[pos] !== s) return;
+    if (!(await roundTalk(round, vTask, s, () => { if (s.img) { $("t-img").src = s.img; art.hidden = false; } panel.hidden = false; })) || flat[pos] !== s) return;
     round.classList.add("small");
   } else round.hidden = true;
   if (s.img) { $("t-img").src = s.img; art.hidden = false; }
@@ -519,7 +558,7 @@ async function runChoice(s) {
   if (s.video || s.who) {
     round.hidden = false; round.classList.remove("small");
     cards.hidden = true;
-    if (!(await roundTalk(round, vChoice, s)) || flat[pos] !== s) return;
+    if (!(await roundTalk(round, vChoice, s, () => { cards.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => cards.classList.add("in"))); })) || flat[pos] !== s) return;
     round.classList.add("small");
   } else round.hidden = true;
   cards.hidden = false;
