@@ -10,7 +10,7 @@
 
 ## Команды бота
 Для всех: `/start`, `/id` (свой Telegram ID), `/terms`, `/paysupport`.
-Только для владельца: `/free ID`, `/unfree ID`, `/list`, `/refund ID` (вернуть звёзды), `/help`.
+Только для владельца: `/free ID`, `/unfree ID`, `/list`, `/refund ID` (вернуть звёзды), `/testpay` (проверить оплату на себе), `/help`.
 
 ## Настройки Worker
 | Имя | Что это |

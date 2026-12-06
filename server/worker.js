@@ -48,7 +48,8 @@ export async function verifyInitData(initData, botToken, maxAgeSec = 7 * 24 * 36
 
 const isOwner = (env, id) => String(id) === String(env.OWNER_ID || "");
 async function accessOf(env, id) {
-  if (isOwner(env, id)) return "free";
+  // /testpay: the owner temporarily sees the game like a buyer (to try the payment himself)
+  if (isOwner(env, id) && await env.ACCESS.get("ownerTest") === null) return "free";
   if (await env.ACCESS.get(`free:${id}`) !== null) return "free";
   if (await env.ACCESS.get(`paid:${id}`) !== null) return "paid";
   return "none";
@@ -113,7 +114,11 @@ async function onUpdate(env, u) {
     await env.ACCESS.delete(`paid:${idArg}`);
     return say(`Звёзды возвращены, игра для ${idArg} снова закрыта.`);
   }
-  if (cmd === "/help") return say("Команды владельца:\n/free ID — играет бесплатно\n/unfree ID — убрать из бесплатных\n/list — кто бесплатно и кто оплатил\n/refund ID — вернуть звёзды");
+  if (cmd === "/testpay") {
+    if (await env.ACCESS.get("ownerTest") === null) { await env.ACCESS.put("ownerTest", "1"); return say("Режим проверки включён: игра для вас теперь платная, как для покупателя. Выключить: снова /testpay"); }
+    await env.ACCESS.delete("ownerTest"); return say("Режим проверки выключен: вы снова играете бесплатно.");
+  }
+  if (cmd === "/help") return say("Команды владельца:\n/free ID — играет бесплатно\n/unfree ID — убрать из бесплатных\n/list — кто бесплатно и кто оплатил\n/refund ID — вернуть звёзды\n/testpay — проверить оплату на себе (вкл/выкл)");
 }
 
 export default {
