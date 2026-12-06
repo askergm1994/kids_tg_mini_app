@@ -80,7 +80,10 @@ async function onUpdate(env, u) {
   const text = (m.text || "").trim();
   const [cmdRaw, arg] = text.split(/\s+/, 2);
   const cmd = (cmdRaw || "").replace(/@.*$/, "").toLowerCase();
-  const play = env.APP_URL ? { reply_markup: { inline_keyboard: [[{ text: "▶ Играть", web_app: { url: env.APP_URL } }]] } } : undefined;
+  // game address for a button; pay=1 turns on the payment demo on that phone, pay=0 turns it off
+  const appUrl = pay => { if (!env.APP_URL) return null; const u = new URL(env.APP_URL); u.searchParams.delete("pay"); if (pay !== undefined) u.searchParams.set("pay", pay); return u.toString(); };
+  const button = (text, pay) => env.APP_URL ? { reply_markup: { inline_keyboard: [[{ text, web_app: { url: appUrl(pay) } }]] } } : undefined;
+  const play = button("▶ Играть");
 
   if (cmd === "/start") return say("Привет! Это новогодняя игра для малышей. Нажмите «Играть» 🎄", play);
   if (cmd === "/id") return say(`Ваш Telegram ID: ${from}`);
@@ -115,8 +118,8 @@ async function onUpdate(env, u) {
     return say(`Звёзды возвращены, игра для ${idArg} снова закрыта.`);
   }
   if (cmd === "/testpay") {
-    if (await env.ACCESS.get("ownerTest") === null) { await env.ACCESS.put("ownerTest", "1"); return say("Режим проверки включён: игра для вас теперь платная, как для покупателя. Выключить: снова /testpay"); }
-    await env.ACCESS.delete("ownerTest"); return say("Режим проверки выключен: вы снова играете бесплатно.");
+    if (await env.ACCESS.get("ownerTest") === null) { await env.ACCESS.put("ownerTest", "1"); return say("Режим проверки включён: игра для вас теперь платная, как для покупателя. Откройте игру этой кнопкой. Выключить: снова /testpay", button("▶ Проверить оплату", "1")); }
+    await env.ACCESS.delete("ownerTest"); return say("Режим проверки выключен: вы снова играете бесплатно. Откройте игру этой кнопкой один раз, чтобы убрать экран оплаты.", button("▶ Играть", "0"));
   }
   if (cmd === "/help") return say("Команды владельца:\n/free ID — играет бесплатно\n/unfree ID — убрать из бесплатных\n/list — кто бесплатно и кто оплатил\n/refund ID — вернуть звёзды\n/testpay — проверить оплату на себе (вкл/выкл)");
 }

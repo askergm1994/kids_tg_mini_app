@@ -790,7 +790,7 @@ function payInit() {
   PAY.api = (cfg.api || "").replace(/\/$/, ""); PAY.free = cfg.free ?? 2; PAY.price = cfg.price || 100;
   PAY.active = !!PAY.api && (cfg.on === true || demo);
   if (!PAY.active) return;
-  store.get("unlocked").then(v => { if (v === "1") PAY.unlocked = true; });
+  store.get("unlocked").then(v => { if (v === "1" && !PAY.answered) PAY.unlocked = true; });
   PAY.checked = payCheck();
 }
 async function payPost(path) {
@@ -803,6 +803,7 @@ async function payCheck() {
   try {
     const r = await payPost("/access");
     if (r.price) PAY.price = r.price;
+    if (r.access) PAY.answered = true;
     if (r.access && r.access !== "none") { PAY.unlocked = true; store.set("unlocked", "1"); return true; }
     if (r.access === "none") { PAY.unlocked = false; store.set("unlocked", "0"); }
   } catch (e) {}
