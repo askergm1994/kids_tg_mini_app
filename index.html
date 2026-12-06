@@ -808,7 +808,7 @@ function payInit() {
   PAY.checked = payCheck();
 }
 async function payPost(path) {
-  const r = await fetch(PAY.api + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ initData: (tg && tg.initData) || "" }) });
+  const r = await fetch(PAY.api + path, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ initData: (tg && tg.initData) || "" }) });
   return r.json();
 }
 // ask the server; true = full game is open for this Telegram user (paid or on the free list)
@@ -843,7 +843,7 @@ $("pay-go").onclick = async () => {
   let r;
   try { r = await payPost("/invoice"); } catch (e) { r = null; }
   if (r && r.access && r.access !== "none") { PAY.unlocked = true; store.set("unlocked", "1"); return run(); }
-  if (!r || !r.link) { go.disabled = false; note.textContent = "Не получилось связаться с сервером. Попробуйте ещё раз."; return; }
+  if (!r || !r.link) { go.disabled = false; note.textContent = r && r.error ? `Оплата пока не открылась (${r.error}${r.detail ? ": " + r.detail : ""}). Попробуйте ещё раз.` : "Не получилось связаться с сервером. Попробуйте ещё раз."; return; }
   const after = async status => {
     if (status === "paid") {
       note.textContent = "Оплата прошла, открываем игру…";

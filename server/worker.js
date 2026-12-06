@@ -128,7 +128,7 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const origin = env.ALLOW_ORIGIN || "*";
-    if (req.method === "OPTIONS") return json({}, 204, origin);
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": origin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST, OPTIONS", "access-control-max-age": "86400" } });
 
     if (url.pathname === "/tg" && req.method === "POST") {
       if (req.headers.get("x-telegram-bot-api-secret-token") !== env.WEBHOOK_SECRET) return new Response("no", { status: 403 });
