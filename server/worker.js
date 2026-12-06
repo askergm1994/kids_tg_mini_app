@@ -74,6 +74,11 @@ async function onUpdate(env, u) {
   if (m.successful_payment) {
     const sp = m.successful_payment;
     await env.ACCESS.put(`paid:${from}`, JSON.stringify({ charge: sp.telegram_payment_charge_id, stars: sp.total_amount, at: new Date().toISOString(), name: m.from.first_name || "" }));
+    if (env.OWNER_ID) {  // tell the owner about every purchase
+      const f = m.from, who = [f.first_name, f.last_name].filter(Boolean).join(" ") || "без имени";
+      const paidCount = (await env.ACCESS.list({ prefix: "paid:" })).keys.length;
+      await tgApi(env, "sendMessage", { chat_id: Number(env.OWNER_ID), text: `🎉 Новая покупка!\n${who}${f.username ? " (@" + f.username + ")" : ""}\nID: ${from}\n${sp.total_amount} ⭐\nВсего покупок: ${paidCount}` }).catch(() => {});
+    }
     return say("Спасибо! Вся игра открыта навсегда. Вернитесь в игру и нажмите «Продолжить» ⭐");
   }
 
