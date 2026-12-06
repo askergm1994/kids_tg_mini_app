@@ -158,6 +158,10 @@ body {
 
 .star { font-size: 3rem; line-height: 1; animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
 @keyframes pop { from { transform: scale(0) } to { transform: scale(1) } }
+.pay .panel { gap: 14px; }
+.pay .price { font-size: 1.15rem; font-weight: 900; color: var(--gold); }
+.pay .btn:disabled { opacity: .55; }
+.pay .note { font-size: .9rem; color: #bcd6f5; min-height: 1.3em; }
 @media (prefers-reduced-motion: reduce) { .palm.ready, .palm.hit, .go-big, .talking, .jump, .card.wrong, .star { animation: none; } }
 </style>
 </head>
@@ -237,6 +241,18 @@ body {
     <canvas id="char-canvas" aria-label="Персонаж говорит"></canvas>
   </section>
 
+  <section class="screen pay" id="s-pay" hidden>
+    <img class="hero" src="media/common/snowman.webp" alt="Снеговичок">
+    <div class="panel">
+      <span class="eyebrow">Для родителя</span>
+      <h1>Дальше вся игра</h1>
+      <p id="pay-text"></p>
+      <button class="btn" id="pay-go">Открыть за 100 ⭐</button>
+      <p class="note" id="pay-note"></p>
+      <button class="btn ghost" id="pay-restart">Начать сначала</button>
+    </div>
+  </section>
+
   <section class="screen" id="s-end" hidden>
     <div class="star" aria-hidden="true">⭐</div>
     <img class="hero jump" src="media/common/snowman.webp" alt="Снеговичок радуется">
@@ -263,7 +279,7 @@ body {
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 const $ = id => document.getElementById(id);
-const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-find", "s-five", "s-ready", "s-char", "s-end"];
+const SCREENS = ["s-start", "s-sticker", "s-video", "s-choice", "s-task", "s-find", "s-five", "s-ready", "s-char", "s-pay", "s-end"];
 const show = id => {
   ovOff();
   SCREENS.forEach(s => $(s).hidden = s !== id);
@@ -347,6 +363,7 @@ async function boot() {
   QUIZ = await fetch("quiz.json", { cache: "no-cache" }).then(r => r.json());
   $("start-title").textContent = QUIZ.title;
   $("go").disabled = true; await rigs; $("go").disabled = false;
+  payInit();
   QUIZ.questions.forEach((q, qi) => q.steps.forEach((s, si) => flat.push({ ...s, qi, si })));
   const saved = parseInt(await store.get("progress"), 10);
   if (saved > 0 && saved < flat.length) {
@@ -455,6 +472,7 @@ function run() {
   if (pos >= flat.length) return finishQuiz();
   // save at the start of each question so "Продолжить" resumes there
   const step = flat[pos];
+  if (payLocked(step)) return showPay();
   setBg(step);
   if (step.si === 0) store.set("progress", pos);
   ({ talk: runTalk, sticker: runSticker, video: runVideo, choice: runChoice, task: runTask, find: runFind })[step.type](step);
@@ -773,6 +791,71 @@ $("f-scene").addEventListener("pointerdown", async e => {
     if (fState.misses % 3 === 0) { const h = ring("hint", d, sc); setTimeout(() => h.remove(), 1700); }
   }
 });
+
+// ---------- paid access: the first questions are free, the rest open once for Telegram Stars ----------
+// quiz.json "pay": {"api": server address, "free": free questions, "price": stars, "on": true|false}
+// while "on" is false, payment works only in demo mode: ?pay=1 or startapp=pay (remembered; ?pay=0 turns it off)
+const PAY = { active: false, api: "", free: 2, price: 100, unlocked: false, checked: null };
+function payInit() {
+  const cfg = QUIZ.pay || {};
+  const q = new URLSearchParams(location.search), sp = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
+  try { if (q.get("pay") === "1" || sp === "pay") localStorage.setItem("payDemo", "1"); if (q.get("pay") === "0") localStorage.removeItem("payDemo"); } catch (e) {}
+  let demo = false; try { demo = localStorage.getItem("payDemo") === "1"; } catch (e) {}
+  PAY.api = (cfg.api || "").replace(/\/$/, ""); PAY.free = cfg.free ?? 2; PAY.price = cfg.price || 100;
+  PAY.active = !!PAY.api && (cfg.on === true || demo);
+  if (!PAY.active) return;
+  store.get("unlocked").then(v => { if (v === "1" && !PAY.answered) PAY.unlocked = true; });
+  PAY.checked = payCheck();
+}
+async function payPost(path) {
+  const r = await fetch(PAY.api + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ initData: (tg && tg.initData) || "" }) });
+  return r.json();
+}
+// ask the server; true = full game is open for this Telegram user (paid or on the free list)
+async function payCheck() {
+  if (!tg || !tg.initData) return false;
+  try {
+    const r = await payPost("/access");
+    if (r.price) PAY.price = r.price;
+    if (r.access) PAY.answered = true;
+    if (r.access && r.access !== "none") { PAY.unlocked = true; store.set("unlocked", "1"); return true; }
+    if (r.access === "none") { PAY.unlocked = false; store.set("unlocked", "0"); }
+  } catch (e) {}
+  return PAY.unlocked;
+}
+const payLocked = s => PAY.active && !PAY.unlocked && s.qi >= PAY.free;
+async function showPay() {
+  show("s-pay"); $("skip").hidden = true; setBg(null);
+  const n = QUIZ.questions.length, go = $("pay-go"), note = $("pay-note");
+  $("pay-text").textContent = `Первые ${PAY.free} ${plural(PAY.free)} пройдены бесплатно. Откройте все ${n} ${plural(n)} навсегда, один раз за ${PAY.price} ⭐ (Звёзды Telegram).`;
+  go.textContent = `Открыть за ${PAY.price} ⭐`; note.textContent = "";
+  if (!tg || !tg.initData) { go.disabled = true; note.textContent = "Откройте игру в Telegram, чтобы оплатить."; return; }
+  go.disabled = true; note.textContent = "Проверяем…";
+  await payCheck();
+  if (flat[pos] && !payLocked(flat[pos])) return run();
+  go.disabled = false; note.textContent = "";
+  go.textContent = `Открыть за ${PAY.price} ⭐`;
+}
+$("pay-restart").onclick = () => { pos = 0; store.set("progress", 0); run(); };
+$("pay-go").onclick = async () => {
+  const go = $("pay-go"), note = $("pay-note");
+  go.disabled = true; note.textContent = "Открываем оплату…";
+  let r;
+  try { r = await payPost("/invoice"); } catch (e) { r = null; }
+  if (r && r.access && r.access !== "none") { PAY.unlocked = true; store.set("unlocked", "1"); return run(); }
+  if (!r || !r.link) { go.disabled = false; note.textContent = "Не получилось связаться с сервером. Попробуйте ещё раз."; return; }
+  const after = async status => {
+    if (status === "paid") {
+      note.textContent = "Оплата прошла, открываем игру…";
+      for (let i = 0; i < 12 && !(await payCheck()); i++) await sleep(1500);
+      if (PAY.unlocked) { haptic("success"); burst(); return run(); }
+      note.textContent = "Оплата прошла, но игра ещё не открылась. Закройте и снова откройте игру.";
+    } else if (status === "failed") note.textContent = "Оплата не прошла. Попробуйте ещё раз.";
+    else note.textContent = "";
+    go.disabled = false;
+  };
+  try { tg.openInvoice(r.link, after); } catch (e) { try { tg.openLink(r.link); } catch (e2) {} go.disabled = false; note.textContent = ""; }
+};
 
 function finishQuiz() {
   show("s-end"); $("skip").hidden = true; $("back").hidden = true; store.set("progress", 0); haptic("success"); burst();

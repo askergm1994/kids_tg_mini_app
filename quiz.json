@@ -11,6 +11,7 @@
       "santa": { "who": "santa", "img": "media/common/santa.webp", "audio": null, "video": null }
     }
   },
+  "pay": { "api": "https://kids-quiz-pay.agm-account.workers.dev", "free": 2, "price": 100, "on": false },
   "questions": [
     {
       "id": "q1",
