@@ -303,9 +303,20 @@ const store = {
 };
 
 // ---------- media helpers ----------
-function stopAll() { ALL.forEach(m => { m.onended = null; m.pause(); }); }
+function stopAll() { ALL.forEach(m => { m.onended = null; m._want = null; m.pause(); }); }
 function play(m, src) {
   m._used = true;
+  // voice lines: play the copy already downloaded for the mouth (no second download on a slow connection)
+  if (src && m.tagName === "AUDIO" && /\.mp3$/i.test(src)) {
+    const my = m._want = src;
+    if (m._voice === src) { m.currentTime = 0; return m.play().catch(() => {}); }
+    return Puppet.voiceUrl(src).then(u => {
+      if (m._want !== my) return;
+      m._voice = src; m.src = u; m.currentTime = 0;
+      return m.play().catch(() => {});
+    });
+  }
+  if (m.tagName === "AUDIO") m._want = m._voice = null;
   if (src && !m.src.endsWith(encodeURI(src))) m.src = src;
   m.currentTime = 0;
   return m.play().catch(() => {});
@@ -346,7 +357,7 @@ async function boot() {
   } else {
     $("start-eyebrow").textContent = `Для родителя · ${QUIZ.questions.length} ${plural(QUIZ.questions.length)}`;
   }
-  prefetch(flat[pos]);
+  prefetch(flat[pos]); prefetch(flat[pos + 1], true);
 }
 // ---------- preload: while one step plays, the next one's files are fetched (and voices analysed) ----------
 const warmed = new Set();
@@ -356,13 +367,13 @@ function warm(src, kind) {
   else if (kind === "voice") Puppet.lips(src);
   else fetch(src).catch(() => {});
 }
-function prefetch(s) {
+function prefetch(s, far) {
   if (!s) return;
   [s.audio, s.right, s.wrong, s.found, s.miss].forEach(a => warm(a, "voice"));
   [s.img, s.prompt, ...(s.options || []), ...((s.scenes || []).map(x => x.img))].forEach(i => warm(i, "img"));
   if (s.ready && typeof s.ready === "object") warm(s.ready.audio, "voice");
   // the only remaining film (the dance): let the player buffer it in advance
-  if (s.type === "video" && s.video && vSolo.paused && !vSolo.src.endsWith(encodeURI(s.video))) { vSolo.preload = "auto"; vSolo.src = s.video; vSolo.load(); }
+  if (!far && s.type === "video" && s.video && vSolo.paused && !vSolo.src.endsWith(encodeURI(s.video))) { vSolo.preload = "auto"; vSolo.src = s.video; vSolo.load(); }
 }
 // a talking character inside a round (question / task / search): live puppet if the step names "who", else the old video
 function roundTalk(round, video, s, onShrink) {
@@ -447,7 +458,9 @@ function run() {
   setBg(step);
   if (step.si === 0) store.set("progress", pos);
   ({ talk: runTalk, sticker: runSticker, video: runVideo, choice: runChoice, task: runTask, find: runFind })[step.type](step);
+  // voices and pictures two steps ahead, so a slow connection has time to catch up
   prefetch(flat[pos + 1]); warm(bgOf(flat[pos + 1]), "img");
+  prefetch(flat[pos + 2], true); warm(bgOf(flat[pos + 2]), "img");
 }
 
 // a character speaks full screen: {"type": "talk", "who": "ghost", "audio": "...mp3", "cheer": true}
