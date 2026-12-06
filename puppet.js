@@ -215,12 +215,24 @@ void main(){
   }
 
   // ---------- voice analysis: mouth opening and shape, 30 values per second ----------
+  // one download per voice line: the same bytes feed the mouth analysis and the player (blob: URL)
+  const voiceCache = new Map();
+  function voice(src) {
+    if (!voiceCache.has(src)) {
+      const job = fetch(src).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+        .then(b => ({ blob: b, url: URL.createObjectURL(b) }));
+      job.catch(() => voiceCache.delete(src));
+      voiceCache.set(src, job);
+    }
+    return voiceCache.get(src);
+  }
+  function voiceUrl(src) { return voice(src).then(v => v.url, () => src); }
   function lips(src) {
     if (!src) return Promise.resolve(null);
     if (lipCache.has(src)) return lipCache.get(src);
     const job = (async () => {
       try {
-        const buf = await fetch(src).then(r => r.arrayBuffer());
+        const buf = await (await voice(src)).blob.arrayBuffer();
         actx = actx || new (window.AudioContext || window.webkitAudioContext)();
         const audio = await new Promise((res, rej) => { const p = actx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
         const d = audio.getChannelData(0), sr = audio.sampleRate, step = sr / FPS, n = Math.ceil(d.length / step);
@@ -649,7 +661,7 @@ void main(){
     const list = Array.isArray(v.audio) ? v.audio : [v.audio];
     const a = list.find(x => x && !x.paused && !x.ended && x.currentTime > 0) || list[0];
     let open = 0, round = .5, level = 0;
-    if (a && a.currentSrc && v.src !== a.currentSrc) { v.src = a.currentSrc; v.lip = null; lips(a.getAttribute("src") || a.currentSrc).then(l => { if (v.src === a.currentSrc) v.lip = l; }); }
+    if (a && a.currentSrc && v.src !== a.currentSrc) { v.src = a.currentSrc; v.lip = null; lips(a._voice || a.getAttribute("src") || a.currentSrc).then(l => { if (v.src === a.currentSrc) v.lip = l; }); }
     const speaking = a && !a.paused && !a.ended && a.currentTime > 0;
     if (speaking) {
       if (v.lip) { const f = Math.min(v.lip.n - 1, Math.floor(a.currentTime * FPS)); open = v.lip.open[f]; round = v.lip.round[f]; level = v.lip.level[f]; }
@@ -739,7 +751,7 @@ void main(){
     }
   }
 
-  return { load, attach, detach, cheer, lips, pickViseme, get rigs() { return RIGS; }, get views() { return views; },
+  return { load, attach, detach, cheer, lips, voiceUrl, pickViseme, get rigs() { return RIGS; }, get views() { return views; },
     // draws every view once (for tests in a hidden tab, where animation frames do not run)
     tick() { const now = performance.now() / 1000; for (const v of views.values()) draw(v, now); } };
 })();
